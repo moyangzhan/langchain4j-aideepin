@@ -17,7 +17,7 @@ interface RefImage {
   uuid: string
   url: string
 }
-interface SizeOption { value: string, label: string }
+interface SizeOption { value: string; label: string }
 const emit = defineEmits<Emit>()
 const drawStore = useDrawStore()
 const appStore = useAppStore()
@@ -97,9 +97,9 @@ async function handleSubmit(prompt: string) {
   try {
     const dynamicParams = refImages.value.length
       ? {
-              ref_image_uuids: refImages.value.map(item => item.uuid),
-              ref_image_urls: refImages.value.map(item => item.url),
-          }
+          ref_image_uuids: refImages.value.map(item => item.uuid),
+          ref_image_urls: refImages.value.map(item => item.url),
+        }
       : undefined
     const resp = await api.imageGenerate<CreateImageResult>({
       interactingMethod: 1,

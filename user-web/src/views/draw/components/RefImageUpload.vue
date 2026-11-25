@@ -15,8 +15,8 @@ interface RefImage {
 interface Emit {
   (e: 'change', refImages: RefImage[]): void
 }
-const emit = defineEmits<Emit>()
 const props = defineProps<{ max?: number }>()
+const emit = defineEmits<Emit>()
 const ms = useMessage()
 const authStore = useAuthStore()
 const refImages = ref<RefImage[]>([])
@@ -44,7 +44,7 @@ function clear() {
 
 defineExpose({ clear })
 
-async function beforeUpload({ file }: { file: UploadFileInfo, fileList: UploadFileInfo[] }) {
+async function beforeUpload({ file }: { file: UploadFileInfo; fileList: UploadFileInfo[] }) {
   if (!authStore.checkLoginOrShow())
     return false
   if (!file.file?.type || !allowedTypes.includes(file.file.type)) {
@@ -54,15 +54,14 @@ async function beforeUpload({ file }: { file: UploadFileInfo, fileList: UploadFi
   return true
 }
 
-function handleFinish({ file, event }: { file: UploadFileInfo, event?: ProgressEvent }) {
+function handleFinish({ file, event }: { file: UploadFileInfo; event?: ProgressEvent }) {
   const res = JSON.parse((event?.target as XMLHttpRequest).response)
   if (res.success && res.data?.uuid) {
     const entry: RefImage = { uuid: res.data.uuid, url: res.data.url }
     uploadedMap.set(file.id, entry)
     refImages.value.push(entry)
     notifyChange()
-  }
-  else {
+  } else {
     console.log(`ref image upload err:${res.message}`)
   }
 }

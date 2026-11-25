@@ -75,51 +75,51 @@ defineExpose({ gotoTop, gotoBottom })
 <template>
   <div class="relative h-full">
     <div ref="scrollRef" class="h-full overflow-y-auto" @scroll="handleScroll">
-    <div class="w-full max-w-screen-xl m-auto dark:bg-[#101014]" :class="[isMobile ? 'p-2' : 'p-4']">
-      <template v-if="props.draws.length === 0">
-        <div v-if="!loginBtnEnable" class="flex items-center justify-center mt-4 text-center text-neutral-400">
-          <NIcon :component="Cat" size="32" />
-          <span class="pl-1">Roar~</span>
-        </div>
-        <LoginTip v-if="loginBtnEnable && !authStore.token" />
-      </template>
-      <template v-else>
-        <masonry :cols="{ default: 5, 1000: 4, 700: 3, 400: 1 }" :gutter="{ default: '15px', 700: '10px' }">
-          <template v-for="draw of props.draws" :key="draw.uuid">
-            <template v-if="draw.uuid === drawStore.loadingUuid">
-              <NSpin size="medium">
-                <template #icon>
-                  <NIcon>
-                    <Reload />
-                  </NIcon>
+      <div class="w-full max-w-screen-xl m-auto dark:bg-[#101014]" :class="[isMobile ? 'p-2' : 'p-4']">
+        <template v-if="props.draws.length === 0">
+          <div v-if="!loginBtnEnable" class="flex items-center justify-center mt-4 text-center text-neutral-400">
+            <NIcon :component="Cat" size="32" />
+            <span class="pl-1">Roar~</span>
+          </div>
+          <LoginTip v-if="loginBtnEnable && !authStore.token" />
+        </template>
+        <template v-else>
+          <masonry :cols="{ default: 5, 1000: 4, 700: 3, 400: 1 }" :gutter="{ default: '15px', 700: '10px' }">
+            <template v-for="draw of props.draws" :key="draw.uuid">
+              <template v-if="draw.uuid === drawStore.loadingUuid">
+                <NSpin size="medium">
+                  <template #icon>
+                    <NIcon>
+                      <Reload />
+                    </NIcon>
+                  </template>
+                </NSpin>
+              </template>
+              <template v-else>
+                <template v-if="draw.uuid !== drawStore.loadingUuid && draw.processStatus === 2">
+                  <NEmpty :description="t('draw.drawFailed')" />
                 </template>
-              </NSpin>
-            </template>
-            <template v-else>
-              <template v-if="draw.uuid !== drawStore.loadingUuid && draw.processStatus === 2">
-                <NEmpty :description="t('draw.drawFailed')" />
-              </template>
-              <template
-                v-else-if="draw.uuid !== drawStore.loadingUuid && (!draw.imageUrls || draw.imageUrls.length === 0)"
-              >
-                <NEmpty :description="t('draw.imageNotFound')" />
-              </template>
-              <template v-else-if="draw.imageUrls && draw.imageUrls.length > 0">
-                <template v-for="imageUrl in draw.imageUrls" :key="imageUrl">
-                  <NImage
-                    v-if="imageUrl && draw.uuid !== drawStore.loadingUuid" width="100%"
-                    :src="`${getRealFileUrl(imageUrl)}?token=${authStore.token}`" :fallback-src="NoPic" preview-disabled
-                    @click="openDraw(draw)"
-                  />
+                <template
+                  v-else-if="draw.uuid !== drawStore.loadingUuid && (!draw.imageUrls || draw.imageUrls.length === 0)"
+                >
+                  <NEmpty :description="t('draw.imageNotFound')" />
+                </template>
+                <template v-else-if="draw.imageUrls && draw.imageUrls.length > 0">
+                  <template v-for="imageUrl in draw.imageUrls" :key="imageUrl">
+                    <NImage
+                      v-if="imageUrl && draw.uuid !== drawStore.loadingUuid" width="100%"
+                      :src="`${getRealFileUrl(imageUrl)}?token=${authStore.token}`" :fallback-src="NoPic" preview-disabled
+                      @click="openDraw(draw)"
+                    />
+                  </template>
                 </template>
               </template>
             </template>
-          </template>
-        </masonry>
-      </template>
+          </masonry>
+        </template>
+      </div>
     </div>
-  </div>
-  <!-- 滚动快捷按钮:top=回到顶部(新图在顶部的列表),bottom=回到底部(新图在底部的列表) / Scroll shortcut: top for newest-at-top lists, bottom for newest-at-bottom lists -->
+    <!-- 滚动快捷按钮:top=回到顶部(新图在顶部的列表),bottom=回到底部(新图在底部的列表) / Scroll shortcut: top for newest-at-top lists, bottom for newest-at-bottom lists -->
     <Transition name="scroll-to-bottom">
       <button
         v-if="props.scrollShortcut === 'top' && !isAtTop && props.draws.length > 0"

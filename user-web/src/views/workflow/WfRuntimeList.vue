@@ -168,7 +168,7 @@ async function onShowRuntimeDetail(instUuid: string) {
   }
 }
 
-function runError(errorMsg: string) {
+function runError(_errorMsg: string) {
 }
 
 watch(
