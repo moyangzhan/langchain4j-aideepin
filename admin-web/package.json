@@ -18,7 +18,7 @@
     "preview:dist": "vite preview",
     "clean:cache": "rimraf node_modules/.cache/ && rimraf node_modules/.vite",
     "clean:lib": "rimraf node_modules",
-    "build typecheck": "vuedx-typecheck . && vite build",
+    "type-check": "vue-tsc --noEmit",
     "deploy": "gh-pages -d dist",
     "lint": "eslint \"{src,mock}/**/*.{vue,ts,tsx}\" && prettier --check --loglevel warn \"src/**/*.{js,json,tsx,css,less,scss,vue,html,md}\"",
     "lint:fix": "eslint \"{src,mock}/**/*.{vue,ts,tsx}\" --fix && prettier --write --loglevel warn \"src/**/*.{js,json,tsx,css,less,scss,vue,html,md}\"",
@@ -57,6 +57,7 @@
     "@antfu/eslint-config": "^0.35.3",
     "@commitlint/cli": "^17.8.1",
     "@commitlint/config-conventional": "^17.8.1",
+    "@types/fs-extra": "^11.0.4",
     "@types/lodash": "^4.17.0",
     "@types/node": "^18.19.31",
     "@typescript-eslint/eslint-plugin": "^5.62.0",
@@ -67,6 +68,7 @@
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^11.0.3",
     "autoprefixer": "^10.4.19",
+    "chalk": "^4.1.2",
     "commitizen": "^4.3.0",
     "core-js": "^3.36.1",
     "cross-env": "^7.0.3",
@@ -104,6 +106,7 @@
     "vue-demi": "^0.13.11",
     "vue-draggable-next": "^2.2.1",
     "vue-eslint-parser": "^9.4.2",
+    "vue-tsc": "1.2.0",
     "vuedraggable": "^4.1.0"
   },
   "lint-staged": {
