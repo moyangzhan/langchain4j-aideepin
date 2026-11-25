@@ -621,9 +621,11 @@ export default {
     fileGcConfig: 'Cleanup Settings',
   },
   fileCleanup: {
-    intro: 'The files listed here are not all files, but those the system has judged unreferenced after a reference check:',
+    intro:
+      'The files listed here are not all files, but those the system has judged unreferenced after a reference check:',
     introPoint1: 'Uploaded beyond the protection period',
-    introPoint2: 'Currently referenced by no chat message, draw record, knowledge-base document or workflow',
+    introPoint2:
+      'Currently referenced by no chat message, draw record, knowledge-base document or workflow',
     introPoint3: 'Files in use never appear here',
     introPoint4: 'The system verifies once more before actually deleting',
     open: 'Open',
@@ -635,8 +637,7 @@ export default {
     rejectedTitle: 'The following files were not deleted',
   },
   fileGc: {
-    desc:
-      'When enabled, a scheduled job reclaims unreferenced files automatically: it marks them first (a recoverable state) and physically deletes them from storage only after one month. The switch takes effect immediately — the next job round runs with the new value.',
+    desc: 'When enabled, a scheduled job reclaims unreferenced files automatically: it marks them first (a recoverable state) and physically deletes them from storage only after one month. The switch takes effect immediately — the next job round runs with the new value.',
     switchLabel: 'Automatic cleanup',
     enabled: 'Enabled',
     disabled: 'Disabled',
