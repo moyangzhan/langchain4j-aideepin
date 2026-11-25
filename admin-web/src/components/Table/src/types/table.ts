@@ -1,6 +1,9 @@
 import type { InternalRowData, TableBaseColumn } from 'naive-ui/lib/data-table/src/interface'
 import { ComponentType } from './componentType'
-export interface BasicColumn<T = InternalRowData> extends TableBaseColumn<T> {
+export interface BasicColumn<T = InternalRowData> extends Omit<TableBaseColumn<T>, 'type'> {
+  // naive-ui types plain columns as `type?: never` and models selection/expand columns
+  // separately; re-declare the literals the runtime actually accepts on a column object
+  type?: 'selection' | 'expand'
   //编辑表格
   edit?: boolean
   editRow?: boolean

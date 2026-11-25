@@ -31,7 +31,7 @@
             <n-checkbox-group v-model:value="formModel[schema.field]">
               <n-space>
                 <n-checkbox
-                  v-for="item in schema.componentProps.options"
+                  v-for="item in schema.componentProps?.options"
                   :key="item.value"
                   :value="item.value"
                   :label="item.label"
@@ -45,7 +45,7 @@
             <n-radio-group v-model:value="formModel[schema.field]">
               <n-space>
                 <n-radio
-                  v-for="item in schema.componentProps.options"
+                  v-for="item in schema.componentProps?.options"
                   :key="item.value"
                   :value="item.value"
                 >
