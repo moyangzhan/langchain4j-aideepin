@@ -109,8 +109,10 @@ docs: 更新部署文档
 2. 基于 `main` 创建特性分支（如 `feature/add-xxx`）
 3. 提交代码，commit message 遵循上述规范
 4. 确保以下检查通过后再提交 PR：
-   - **后端**：`mvn compile` 编译通过，本地启动无报错
-   - **前端**：`pnpm lint` 无报错，`pnpm build` 构建通过
+   - **后端**（需 JDK 21）：`server/` 下 `mvn test` 通过
+   - **前端**：`pnpm lint` 无报错；`user-web` 另需 `pnpm run build` 通过（含类型检查），`admin-web` 另需 `pnpm run type-check` 通过
+
+   这些检查会在每个 PR 上自动运行，未通过则无法合并。
 5. 推送到你的 Fork 仓库
 6. 向本仓库 `main` 分支提交 Pull Request
 
