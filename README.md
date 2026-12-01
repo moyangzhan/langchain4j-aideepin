@@ -1,3 +1,5 @@
+[![CI](https://github.com/moyangzhan/langchain4j-aideepin/actions/workflows/ci.yml/badge.svg)](https://github.com/moyangzhan/langchain4j-aideepin/actions/workflows/ci.yml)
+
 ## Getting Started
 
 > **[🇨🇳 中文文档](README.zh-CN.md)** | English
