@@ -45,8 +45,8 @@ const getContainerClass = computed(() => {
       <NLayout class="z-40 transition" :class="getContainerClass" has-sider>
         <Sider />
         <NLayoutContent class="h-full">
-          <RouterView v-slot="{ Component, route }">
-            <KeepAlive><component :is="Component" :key="route.fullPath" /></KeepAlive>
+          <RouterView v-slot="{ Component, route: viewRoute }">
+            <KeepAlive><component :is="Component" :key="viewRoute.fullPath" /></KeepAlive>
           </RouterView>
         </NLayoutContent>
       </NLayout>

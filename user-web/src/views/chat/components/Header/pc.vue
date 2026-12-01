@@ -64,6 +64,6 @@ function showOrCloseModal(show: boolean) {
       </NDropdown>
     </div>
   </header>
-  <EditConv v-if="character" :show-modal="showEditModal" :character="character" @showModal="showOrCloseModal" />
+  <EditConv v-if="character" :show-modal="showEditModal" :character="character" @show-modal="showOrCloseModal" />
   <ApiKeyModal v-if="character" v-model:show="showApiKeyModal" type="character" :uuid="character.uuid" :title="character.title" />
 </template>

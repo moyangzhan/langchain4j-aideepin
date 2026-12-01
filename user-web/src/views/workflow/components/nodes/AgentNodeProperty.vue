@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { NIcon, NInput, NPopover, NSelect, NSwitch, NTooltip } from 'naive-ui'
 import { QuestionCircle16Regular } from '@vicons/fluent'
+import { computed, onMounted, ref } from 'vue'
 import NodePropertyInput from '../NodePropertyInput.vue'
 import ReferComment from '../ReferComment.vue'
 import WfLLMSelector from '../WfLLMSelector.vue'
 import { t } from '@/locales'
-import { computed, onMounted, ref } from 'vue'
 import { useAppStore } from '@/store'
 import api from '@/api'
 
@@ -18,7 +18,7 @@ const props = defineProps<Props>()
 const nodeConfig = props.wfNode.nodeConfig as Workflow.NodeConfigAgent
 const appStore = useAppStore()
 
-const characterOptions = ref<{ label: string, value: string }[]>([])
+const characterOptions = ref<{ label: string; value: string }[]>([])
 
 // Resolve the currently selected model so we can gate capabilities (web search)
 // by what the model actually supports. Reactive on nodeConfig.model_* changes.
@@ -28,9 +28,8 @@ const supportsWebSearch = computed(() => !!currentLLM.value?.isSupportWebSearch)
 onMounted(async () => {
   try {
     const { data } = await api.fetchCharacters<{ data: { uuid: string; title: string }[] }>()
-    if (data && Array.isArray(data)) {
+    if (data && Array.isArray(data))
       characterOptions.value = data.map((c: any) => ({ label: c.title, value: c.uuid }))
-    }
   } catch (e) {
     console.error('Failed to load characters', e)
   }

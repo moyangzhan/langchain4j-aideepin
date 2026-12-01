@@ -50,7 +50,7 @@ export const useChatStore = defineStore('chat-store', {
       return false
     },
 
-    answerContentType(state: Chat.ChatState) {
+    answerContentType(_state: Chat.ChatState) {
       return (character: Chat.Character, userAudioUuid: string) => {
         const isAudioContent = (character.answerContentType === CHAT_MESSAGE_CONTENT_TYPE.auto && userAudioUuid) || (character.answerContentType === CHAT_MESSAGE_CONTENT_TYPE.audio)
         if (isAudioContent)

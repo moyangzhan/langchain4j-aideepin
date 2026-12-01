@@ -1,10 +1,16 @@
 <script setup lang='ts'>
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
-import { NButton, NDivider, NFlex } from 'naive-ui'
-import { useMessage } from 'naive-ui'
+import { NButton, NDivider, NFlex, useMessage } from 'naive-ui'
 import cytoscape from 'cytoscape'
 import api from '@/api'
 import { t } from '@/locales'
+
+const props = withDefaults(defineProps<Props>(), {
+  docUuid: '',
+  height: 400,
+})
+
+const emit = defineEmits<Emit>()
 
 const ms = useMessage()
 
@@ -13,11 +19,6 @@ interface Props {
   // Canvas and sidebar height: the standalone page passes a viewport-derived value
   height?: number
 }
-const props = withDefaults(defineProps<Props>(), {
-  docUuid: '',
-  height: 400,
-})
-const emit = defineEmits<Emit>()
 interface Emit {
   (e: 'loaded', isEmpty: boolean): void
 }
@@ -208,7 +209,7 @@ function relayout() {
     animationEasing: undefined,
     // The duration of the animation for animate:'end'
     animationDuration: undefined,
-    animateFilter(node: any, i: any) { return true },
+    animateFilter(_node: any, _i: any) { return true },
     // The layout animates only after this many milliseconds for animate:true
     // (prevents flashing on fast runs)
     animationThreshold: 250,
@@ -220,10 +221,10 @@ function relayout() {
     nodeDimensionsIncludeLabels: false,
     randomize: false,
     componentSpacing: 40,
-    nodeRepulsion(node: any) { return 2048 },
+    nodeRepulsion(_node: any) { return 2048 },
     nodeOverlap: 4,
-    idealEdgeLength(edge: any) { return 32 },
-    edgeElasticity(edge: any) { return 32 },
+    idealEdgeLength(_edge: any) { return 32 },
+    edgeElasticity(_edge: any) { return 32 },
     nestingFactor: 1.2,
     gravity: 1,
     numIter: 1000,

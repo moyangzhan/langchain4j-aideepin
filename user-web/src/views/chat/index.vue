@@ -82,13 +82,13 @@ function sseStarted() {
   })
 }
 
-function chatMessageReceiving(questionUuid: string) {
+function chatMessageReceiving(_questionUuid: string) {
   nextTick(() => {
     scrollToBottomIfAtBottom()
   })
 }
 
-function messageComplelted(questionUuid: string) {
+function messageComplelted(_questionUuid: string) {
   nextTick(() => {
     scrollToBottom()
   })
@@ -154,7 +154,7 @@ const fetchChatAPIOnce = async (regenerateQuestionUuid: string, childAudioPlaySt
       audioDuration: 0,
     },
     signal: controller.signal,
-    startCallback(chunk) {
+    startCallback(_chunk) {
     },
     stateChanged: (state) => {
       const question = messages.value.find((q: { uuid: string }) => q.uuid === regenerateQuestionUuid)
@@ -538,8 +538,8 @@ onDeactivated(() => {
                   animated
                 >
                   <NTabPane
-                    v-for="(answer, index) of qaMessage.children" :key="`tab_${answer.uuid}`"
-                    :name="`tab_${answer.uuid}`" :tab="`${t('chat.answer')} ${index + 1}`"
+                    v-for="(answer, idx) of qaMessage.children" :key="`tab_${answer.uuid}`"
+                    :name="`tab_${answer.uuid}`" :tab="`${t('chat.answer')} ${idx + 1}`"
                   >
                     <AudioMessage
                       v-if="answer.contentType === CHAT_MESSAGE_CONTENT_TYPE.audio" :character="currCharacter"

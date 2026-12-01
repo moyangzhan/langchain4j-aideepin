@@ -5,6 +5,7 @@ import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
 import api from '@/api'
 
+const props = defineProps<NodeProps>()
 // Module-scoped cache shared by every AgentNode card on the canvas — fetched once
 // per session and reused. Only stores the (uuid → title) mapping the card needs;
 // the full character object is loaded on demand by the property panel.
@@ -16,7 +17,7 @@ async function ensureCharacters() {
     return inflight ?? undefined
   inflight = (async () => {
     try {
-      const { data } = await api.fetchCharacters<{ uuid: string, title: string }[]>()
+      const { data } = await api.fetchCharacters<{ uuid: string; title: string }[]>()
       const map = new Map<string, string>()
       if (Array.isArray(data))
         data.forEach(c => map.set(c.uuid, c.title))
@@ -31,7 +32,6 @@ async function ensureCharacters() {
   return inflight
 }
 
-const props = defineProps<NodeProps>()
 const characterUuid = computed(() => (props.data.nodeConfig as Workflow.NodeConfigAgent).character_uuid || '')
 const characterTitle = computed(() => {
   const uuid = characterUuid.value

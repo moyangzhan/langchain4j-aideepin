@@ -251,11 +251,7 @@
       }))
       list.forEach((opt) => kbLabelByUuid.set(opt.value, opt.label))
       const selected = getFieldsValue().kbUuid
-      if (
-        selected &&
-        !list.some((opt) => opt.value === selected) &&
-        kbLabelByUuid.has(selected)
-      ) {
+      if (selected && !list.some((opt) => opt.value === selected) && kbLabelByUuid.has(selected)) {
         list.unshift({ label: kbLabelByUuid.get(selected)!, value: selected })
       }
       kbSelectProps.options.splice(0, kbSelectProps.options.length, ...list)

@@ -22,9 +22,9 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<Emit>()
 const appStore = useAppStore()
 let options = appStore.imageModels
-if (props.platform) {
+if (props.platform)
   options = options.filter(item => item.modelPlatform === props.platform)
-}
+
 function renderLabel(option: SelectOption): VNodeChild {
   if (option.type === 'group')
     return option.label as string
