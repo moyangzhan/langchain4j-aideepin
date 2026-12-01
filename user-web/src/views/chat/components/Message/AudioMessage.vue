@@ -196,7 +196,7 @@ function handleSelect(key: 'delete' | 'showText' | 'showAudio') {
   }
 }
 
-watch(() => props.audioPlayState.msgPart, (newVal, oldVal) => {
+watch(() => props.audioPlayState.msgPart, (newVal, _oldVal) => {
   if (newVal && !props.loading)
     return
   speekText(props.audioPlayState.msgPart)

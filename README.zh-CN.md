@@ -1,6 +1,6 @@
-## Getting Started
+[![CI](https://github.com/moyangzhan/langchain4j-aideepin/actions/workflows/ci.yml/badge.svg)](https://github.com/moyangzhan/langchain4j-aideepin/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) 中文文档 | **[🇬🇧 English](README.md)**
 
-> 中文文档 | **[🇬🇧 English](README.md)**
+## Getting Started
 
 **LangChain4j-AIDeepIn — AI 应用平台。**
 

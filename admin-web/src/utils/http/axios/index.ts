@@ -50,7 +50,7 @@ const transform: AxiosTransform = {
       throw new Error('请求出错，请稍候重试')
     }
     //  这里 code，result，message为 后台统一的字段，需要修改为项目自己的接口返回格式
-    const { code, success, message, data: responseData } = data
+    const { success, message, data: responseData } = data
     // 请求成功
     const hasSuccess = success
     // 是否显示提示信息

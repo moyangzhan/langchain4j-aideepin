@@ -24,7 +24,9 @@
     loading.value = true
     try {
       const { data } = await api.search({ names: ['file_gc_enabled'] }, 1, 10)
-      enabled.value = (data?.records || []).some((item) => item.name === 'file_gc_enabled' && item.value === 'true')
+      enabled.value = (data?.records || []).some(
+        (item) => item.name === 'file_gc_enabled' && item.value === 'true'
+      )
     } catch (e) {
       // 加载失败保持关闭显示，重进页面可重试 | keep showing "off" on failure; re-entering retries
     } finally {

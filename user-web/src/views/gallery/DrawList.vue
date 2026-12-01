@@ -35,7 +35,7 @@ function openDraw(item: Chat.Draw) {
   selectedDraw.value = item
 }
 
-function handleDelDraw(uuid: string, prompt: string) {
+function handleDelDraw(_uuid: string, _prompt: string) {
   showDetailModal.value = false
 }
 

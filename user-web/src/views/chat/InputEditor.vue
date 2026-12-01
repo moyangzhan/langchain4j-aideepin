@@ -157,7 +157,7 @@ const fetchChatAPIOnce = async (message: string, userAudioUuid: string, userAudi
       audioDuration: userAudioDuration,
     },
     signal: controller.signal,
-    startCallback(chunk) {
+    startCallback(_chunk) {
       emit('sseStarted', chattingMsg.value.uuid)
     },
     stateChanged: (state) => {
@@ -336,7 +336,7 @@ async function createChatTask(userAudioUuid = '', userAudioUrl = '', audioDurati
   }
 }
 
-function handleAudioRecorded(audioUrl: string, audioBlob: Blob, audioDuration: number) {
+function handleAudioRecorded(audioUrl: string, _audioBlob: Blob, _audioDuration: number) {
   console.log(`handleAudioRecorded, url:${audioUrl}`)
 }
 

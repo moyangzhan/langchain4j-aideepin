@@ -101,49 +101,49 @@ defineExpose({ gotoBottom })
 <template>
   <div class="relative h-full">
     <div ref="scrollRef" class="h-full overflow-y-auto" @scroll="handleScroll">
-    <div class="w-full max-w-screen-xl m-auto dark:bg-[#101014]" :class="[isMobile ? 'p-2' : 'p-4']">
-      <LoginTip v-if="!authStore.token" />
-      <template v-else-if="myDraws.length === 0">
-        <div class="flex items-center justify-center mt-4 text-center text-neutral-400">
-          <NIcon :component="Cat" size="32" />
-          <span class="pl-1">Roar~</span>
-        </div>
-      </template>
-      <template v-else>
-        <div>
-          <template v-for="draw of myDraws" :key="draw.uuid">
-            <!-- 增加显示绘图统计数据，如starCount,isPublic -->
-            <Message
-              v-if="draw.interactingMethod === 1 && !(draw.dynamicParams?.ref_image_urls?.length)" :draw="draw" :inversion="true" type="text"
-              @set-public="handleSetPublic" @delete="handleDelDraw(draw)"
-            />
-            <!-- 图生图:展示用户上传的参考图 / Image-to-image: show uploaded reference images -->
-            <Message
-              v-else-if="draw.interactingMethod === 1" :draw="draw"
-              :image-urls="draw.dynamicParams.ref_image_urls" :inversion="true"
-              type="text-image" @delete="handleDelDraw(draw)" @set-public="handleSetPublic"
-              @open-detail="openDraw(draw)"
-            />
-            <!-- 背景生成历史记录(功能已下线,仅存量数据展示) / Legacy background-generation records (feature retired, historical data only) -->
-            <Message
-              v-if="draw.interactingMethod === 4" :draw="draw"
-              :image-urls="[draw.dynamicParams.base_image_url, draw.dynamicParams.ref_image_url]" :inversion="true"
-              type="text-image" @delete="handleDelDraw(draw)" @set-public="handleSetPublic"
-              @open-detail="openDraw(draw)"
-            />
-            <Message
-              :draw="draw" :loading="draw.uuid === drawStore.loadingUuid" :image-urls="draw.imageUrls"
-              :inversion="false" type="image"
-              @del-one-image="(fileUrl: string) => handleDelOneImage(draw.uuid, fileUrl)"
-              @open-detail="openDraw(draw)"
-            />
-          </template>
-        </div>
-      </template>
-    </div>
-    <NModal v-model:show="showDetailModal" preset="card" style="width: 95%" :bordered="true">
-      <DrawDetail from-page-type="mineInChat" :draw-uuid="selectedDraw.uuid" @draw-deleted="handleDeleted" @hide="showDetailModal = false" />
-    </NModal>
+      <div class="w-full max-w-screen-xl m-auto dark:bg-[#101014]" :class="[isMobile ? 'p-2' : 'p-4']">
+        <LoginTip v-if="!authStore.token" />
+        <template v-else-if="myDraws.length === 0">
+          <div class="flex items-center justify-center mt-4 text-center text-neutral-400">
+            <NIcon :component="Cat" size="32" />
+            <span class="pl-1">Roar~</span>
+          </div>
+        </template>
+        <template v-else>
+          <div>
+            <template v-for="draw of myDraws" :key="draw.uuid">
+              <!-- 增加显示绘图统计数据，如starCount,isPublic -->
+              <Message
+                v-if="draw.interactingMethod === 1 && !(draw.dynamicParams?.ref_image_urls?.length)" :draw="draw" :inversion="true" type="text"
+                @set-public="handleSetPublic" @delete="handleDelDraw(draw)"
+              />
+              <!-- 图生图:展示用户上传的参考图 / Image-to-image: show uploaded reference images -->
+              <Message
+                v-else-if="draw.interactingMethod === 1" :draw="draw"
+                :image-urls="draw.dynamicParams.ref_image_urls" :inversion="true"
+                type="text-image" @delete="handleDelDraw(draw)" @set-public="handleSetPublic"
+                @open-detail="openDraw(draw)"
+              />
+              <!-- 背景生成历史记录(功能已下线,仅存量数据展示) / Legacy background-generation records (feature retired, historical data only) -->
+              <Message
+                v-if="draw.interactingMethod === 4" :draw="draw"
+                :image-urls="[draw.dynamicParams.base_image_url, draw.dynamicParams.ref_image_url]" :inversion="true"
+                type="text-image" @delete="handleDelDraw(draw)" @set-public="handleSetPublic"
+                @open-detail="openDraw(draw)"
+              />
+              <Message
+                :draw="draw" :loading="draw.uuid === drawStore.loadingUuid" :image-urls="draw.imageUrls"
+                :inversion="false" type="image"
+                @del-one-image="(fileUrl: string) => handleDelOneImage(draw.uuid, fileUrl)"
+                @open-detail="openDraw(draw)"
+              />
+            </template>
+          </div>
+        </template>
+      </div>
+      <NModal v-model:show="showDetailModal" preset="card" style="width: 95%" :bordered="true">
+        <DrawDetail from-page-type="mineInChat" :draw-uuid="selectedDraw.uuid" @draw-deleted="handleDeleted" @hide="showDetailModal = false" />
+      </NModal>
     </div>
     <!-- 回到底部快捷按钮(与聊天页同款;不在列表底部时显示) / Scroll-to-bottom shortcut (same as the chat page; shown when not at the bottom) -->
     <Transition name="scroll-to-bottom">

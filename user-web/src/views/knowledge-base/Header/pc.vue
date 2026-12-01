@@ -62,7 +62,7 @@ function showOrCloseModal(show: boolean) {
         </NButton>
       </NDropdown>
     </div>
-    <KbInfo v-if="knowledgeBase && knowledgeBase.uuid" :show-modal="showEditModal" :knowledge-base="knowledgeBase" @showModal="showOrCloseModal" />
+    <KbInfo v-if="knowledgeBase && knowledgeBase.uuid" :show-modal="showEditModal" :knowledge-base="knowledgeBase" @show-modal="showOrCloseModal" />
     <ApiKeyModal v-model:show="showApiKeyModal" type="knowledge" :uuid="knowledgeBase?.uuid ?? ''" :title="knowledgeBase?.title ?? t('knowledgeBase.knowledgeBase')" />
   </header>
 </template>

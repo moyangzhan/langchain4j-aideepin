@@ -30,7 +30,7 @@ function renderLabel(option: DropdownOption) {
     h(
       'span',
       {
-        class: (isUnhealthy ? 'text-red-500' : 'text-green-500') + ' mr-1',
+        class: `${isUnhealthy ? 'text-red-500' : 'text-green-500'} mr-1`,
       },
       '●',
     ),

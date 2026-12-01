@@ -152,7 +152,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { h, onMounted, reactive, ref, computed } from 'vue'
+  import { h, onMounted, reactive, ref } from 'vue'
   import { BasicTable, TableAction } from '@/components/Table'
   import { BasicForm, FormSchema, useForm } from '@/components/Form/index'
   import api from '@/api/aiModel'
@@ -164,13 +164,6 @@
     getDefaultModelPlatforms,
   } from '@/utils/constants'
   import { getColumns } from './columns'
-  const columns = getColumns()
-  const MODEL_TYPES = getModelTypes()
-  const MODEL_INPUT_TYPES = getModelInputTypes()
-  const MODEL_RESPONSE_FORMAT_TYPES = getModelResponseFormatTypes()
-  // 编辑弹窗与过滤表单共用，须为响应式数组，否则平台列表加载后过滤下拉不刷新
-  // Shared by the edit modal and the filter form; must be reactive or the filter dropdown misses loaded platforms
-  const allPlatforms = reactive(getDefaultModelPlatforms())
   import { PlusOutlined } from '@vicons/antd'
   import { MonitorHeartRound as HealthOutlined } from '@vicons/material'
   import { AiModelData } from '/#/aiModel'
@@ -178,6 +171,14 @@
   import { useDialog } from 'naive-ui'
   import JsonEditorVue from 'json-editor-vue'
   import { t } from '@/locales'
+
+  const columns = getColumns()
+  const MODEL_TYPES = getModelTypes()
+  const MODEL_INPUT_TYPES = getModelInputTypes()
+  const MODEL_RESPONSE_FORMAT_TYPES = getModelResponseFormatTypes()
+  // 编辑弹窗与过滤表单共用，须为响应式数组，否则平台列表加载后过滤下拉不刷新
+  // Shared by the edit modal and the filter form; must be reactive or the filter dropdown misses loaded platforms
+  const allPlatforms = reactive(getDefaultModelPlatforms())
 
   enum Mode {
     text = 'text',
@@ -204,7 +205,7 @@
       required: true,
       trigger: ['blur'],
       message: () => t('model.inputTypePlaceholder'),
-      validator(rule: FormItemRule, value: string[]) {
+      validator(_rule: FormItemRule, value: string[]) {
         if (value.length === 0) {
           return new Error(t('model.inputTypeRequired'))
         }
@@ -215,7 +216,7 @@
       required: true,
       trigger: ['blur'],
       message: () => t('model.responseFormatPlaceholder'),
-      validator(rule: FormItemRule, value: string[]) {
+      validator(_rule: FormItemRule, value: string[]) {
         if (value.length === 0) {
           return new Error(t('model.responseFormatRequired'))
         }
@@ -434,7 +435,7 @@
     })
   }
 
-  function onCheckedRow(rowKeys) {
+  function onCheckedRow(_rowKeys) {
     // 选中行回调
   }
 

@@ -174,7 +174,7 @@ defineExpose({ toggleModal })
                     </NTooltip>
                   </template>
                   {{ presetCharacter.remark }}
-                  <div v-if="expandedUuids.has(presetCharacter.uuid)" @click.stop style="cursor: default;">
+                  <div v-if="expandedUuids.has(presetCharacter.uuid)" style="cursor: default;" @click.stop>
                     <NDivider title-placement="left" style="margin: 8px 0; font-size: 12px;">
                       {{ t('chat.roleSetting') }}
                     </NDivider>
