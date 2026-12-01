@@ -5,7 +5,7 @@
   import { onMounted, ref, Ref } from 'vue'
   import { useECharts } from '@/hooks/web/useECharts'
   import { basicProps } from './props'
-  import { t } from '@/locales'
+  import { tList } from '@/locales'
 
   defineProps({
     ...basicProps,
@@ -28,7 +28,7 @@
       grid: { left: '1%', right: '1%', top: '2  %', bottom: 0, containLabel: true },
       xAxis: {
         type: 'category',
-        data: t('dashboard.months'),
+        data: tList('dashboard.months'),
       },
       yAxis: {
         type: 'value',
@@ -37,7 +37,7 @@
       },
       series: [
         {
-          data: [3000, 2000, 3333, 5000, 3200, 4200, 3200, 2100, 3000, 5100, 6000, 3200, 4800],
+          data: [3000, 2000, 3333, 5000, 3200, 4200, 3200, 2100, 3000, 5100, 6000, 3200],
           type: 'bar',
           barMaxWidth: 80,
         },

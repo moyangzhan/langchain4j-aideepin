@@ -24,8 +24,9 @@
   import tokenMonitorApi from '@/api/tokenMonitor'
   import modelPlatformApi from '@/api/modelPlatform'
   import { getColumns, getSourceTypeOptions, TokenMonitorData } from './columns'
-  const columns = getColumns()
   import { t } from '@/locales'
+
+  const columns = getColumns()
 
   // 平台下拉选项，由「平台配置」列表加载 | platform options, loaded from the platform config list
   const platformOptions = reactive<{ label: string; value: string }[]>([])
@@ -106,11 +107,11 @@
     actionRef.value.reload()
   }
 
-  function handleSubmit(values: Recordable) {
+  function handleSubmit(_values: Recordable) {
     reloadTable()
   }
 
-  function handleReset(values: Recordable) {
+  function handleReset(_values: Recordable) {
     reloadTable()
   }
 </script>

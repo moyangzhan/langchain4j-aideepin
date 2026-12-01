@@ -62,10 +62,11 @@
   import { BasicForm, FormSchema, useForm } from '@/components/Form/index'
   import workflowApi from '@/api/workflow'
   import { getColumns, Data } from './columns'
-  const columns = getColumns()
   import { type FormRules } from 'naive-ui'
   import { useDialog } from 'naive-ui'
   import { t } from '@/locales'
+
+  const columns = getColumns()
 
   const newUserRules: FormRules = {
     title: {

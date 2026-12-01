@@ -135,11 +135,11 @@
     actionRef.value.reload()
   }
 
-  function handleSubmit(values: Recordable) {
+  function handleSubmit(_values: Recordable) {
     reloadTable()
   }
 
-  function handleReset(values: Recordable) {
+  function handleReset(_values: Recordable) {
     reloadTable()
   }
 
@@ -258,7 +258,7 @@
           // 按序逐条删除，每条独立复核；被拒的跳过并继续，最后回报名单
           // Sequential deletes, each independently re-verified; rejected ones are skipped and reported
           for (const uuid of checkedKeys.value) {
-            const reason = await deleteOne(uuid)
+            const reason = await deleteOne(String(uuid))
             if (reason) {
               rejected.push(`${nameByUuid.value[uuid] || uuid}: ${reason}`)
             } else {

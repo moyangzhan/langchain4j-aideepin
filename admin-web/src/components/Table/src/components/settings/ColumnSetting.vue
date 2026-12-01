@@ -129,8 +129,8 @@
       const state = reactive({
         selection: false,
         checkAll: true,
-        checkList: [],
-        defaultCheckList: [],
+        checkList: [] as Array<string | number>,
+        defaultCheckList: [] as Array<string | number>,
       })
 
       const getSelection = computed(() => {

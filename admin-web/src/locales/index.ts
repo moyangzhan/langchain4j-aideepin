@@ -33,6 +33,16 @@ export function setLocale(locale: Locale) {
 }
 
 /**
+ * 读取定义为数组的语言项 | Read a locale message defined as an array
+ *
+ * `t()` 无法解析数组消息（回退成键名本身），数组值须走 `tm()`；缺失时回退空数组
+ */
+export function tList(key: string): string[] {
+  const message = i18n.global.tm(key)
+  return Array.isArray(message) ? message.map(String) : []
+}
+
+/**
  * Get naive-ui locale and date locale based on current i18n locale.
  * Use this in App.vue's NConfigProvider to sync locale between i18n and naive-ui.
  *
