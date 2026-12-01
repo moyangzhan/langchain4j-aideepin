@@ -1,8 +1,6 @@
-[![CI](https://github.com/moyangzhan/langchain4j-aideepin/actions/workflows/ci.yml/badge.svg)](https://github.com/moyangzhan/langchain4j-aideepin/actions/workflows/ci.yml)
+[![CI](https://github.com/moyangzhan/langchain4j-aideepin/actions/workflows/ci.yml/badge.svg)](https://github.com/moyangzhan/langchain4j-aideepin/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) **[🇨🇳 中文文档](README.zh-CN.md)** | English
 
 ## Getting Started
-
-> **[🇨🇳 中文文档](README.zh-CN.md)** | English
 
 **LangChain4j-AIDeepIn — AI application platform.**
 
