@@ -3,6 +3,7 @@ package com.moyz.adi.common.filter;
 import com.moyz.adi.common.base.ThreadContext;
 import com.moyz.adi.common.cosntant.RedisKeyConstant;
 import com.moyz.adi.common.entity.User;
+import com.moyz.adi.common.enums.UserStatusEnum;
 import com.moyz.adi.common.util.JsonUtil;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -19,6 +20,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.text.MessageFormat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -110,10 +113,54 @@ class TokenFilterTest {
         assertEquals(HttpServletResponse.SC_UNAUTHORIZED, runWithQueryToken("/image", "qt-token"));
     }
 
+    @Test
+    void frozenSnapshotIsRejectedOnProtectedPaths() throws Exception {
+        stubUser("frozen-token", false, UserStatusEnum.FREEZE);
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, run("", "/user/config", "frozen-token"));
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, run("", "/character/chat/process", "frozen-token"));
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, run("", "/admin/user/search", "frozen-token"));
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, runWithQueryToken("/image/abc.png", "frozen-token"));
+    }
+
+    @Test
+    void frozenSnapshotIsAnonymousOnPublicPaths() throws Exception {
+        stubUser("frozen-token", false, UserStatusEnum.FREEZE);
+        java.util.concurrent.atomic.AtomicReference<User> inChain = new java.util.concurrent.atomic.AtomicReference<>();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/auth/login");
+        request.addHeader("Authorization", "frozen-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> inChain.set(ThreadContext.getCurrentUser()));
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+        assertNull(inChain.get());
+    }
+
+    @Test
+    void normalSnapshotStillAuthenticates() throws Exception {
+        stubUser("ok-token", false, UserStatusEnum.NORMAL);
+        assertEquals(HttpServletResponse.SC_OK, run("", "/user/config", "ok-token"));
+    }
+
+    @Test
+    void snapshotWithoutStatusStillAuthenticatesButLeavesATrace() throws Exception {
+        stubUser("no-status-token", false, null);
+        java.util.concurrent.atomic.AtomicReference<User> inChain = new java.util.concurrent.atomic.AtomicReference<>();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/user/config");
+        request.addHeader("Authorization", "no-status-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> inChain.set(ThreadContext.getCurrentUser()));
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+        assertNotNull(inChain.get());
+    }
+
     private void stubUser(String token, boolean admin) {
+        stubUser(token, admin, null);
+    }
+
+    private void stubUser(String token, boolean admin, UserStatusEnum status) {
         User user = new User();
         user.setId(1L);
         user.setIsAdmin(admin);
+        user.setUserStatus(status);
         when(values.get(MessageFormat.format(RedisKeyConstant.USER_TOKEN, token))).thenReturn(JsonUtil.toJson(user));
     }
 

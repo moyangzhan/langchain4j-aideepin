@@ -4,6 +4,7 @@ import com.moyz.adi.common.base.ThreadContext;
 import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.cosntant.RedisKeyConstant;
 import com.moyz.adi.common.entity.User;
+import com.moyz.adi.common.enums.UserStatusEnum;
 import com.moyz.adi.common.util.JsonUtil;
 import io.micrometer.common.util.StringUtils;
 import jakarta.annotation.Resource;
@@ -79,7 +80,7 @@ public class TokenFilter extends OncePerRequestFilter {
                     String userJson = stringRedisTemplate.opsForValue().get(tokenKey);
                     if (StringUtils.isNotBlank(userJson)) {
                         User user = JsonUtil.fromJson(userJson, User.class);
-                        if (null != user) {
+                        if (null != user && UserStatusEnum.FREEZE != user.getUserStatus()) {
                             ThreadContext.setCurrentUser(user);
                             ThreadContext.setToken(token);
                         }
@@ -96,7 +97,10 @@ public class TokenFilter extends OncePerRequestFilter {
                 }
 
                 User user = JsonUtil.fromJson(userJson, User.class);
-                if (null == user) {
+                if (null != user && null == user.getUserStatus()) {
+                    log.warn("User snapshot without status:{}", requestUri);
+                }
+                if (null == user || UserStatusEnum.FREEZE == user.getUserStatus()) {
                     log.warn("User not found:{}", requestUri);
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     return;

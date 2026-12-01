@@ -32,6 +32,9 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.text.MessageFormat;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static com.moyz.adi.common.cosntant.RedisKeyConstant.*;
@@ -153,10 +156,12 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         if (StringUtils.isBlank(userId)) {
             throw new BaseException(A_FIND_PASSWORD_CODE_ERROR);
         }
+        revokeAllTokens(Long.parseLong(userId));
         User updateUser = new User();
         updateUser.setId(Long.parseLong(userId));
         updateUser.setPassword(BCrypt.hashpw(AdiConstant.DEFAULT_PASSWORD, BCrypt.gensalt()));
         baseMapper.updateById(updateUser);
+        revokeAllTokens(Long.parseLong(userId));
         stringRedisTemplate.delete(key);
     }
 
@@ -178,6 +183,7 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         updateUser.setId(user.getId());
         updateUser.setPassword(hashed);
         baseMapper.updateById(updateUser);
+        revokeOtherTokens(user.getId(), ThreadContext.getToken());
     }
 
     /**
@@ -204,8 +210,6 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         updateUser.setUserStatus(UserStatusEnum.NORMAL);
         updateUser.setActiveTime(LocalDateTime.now());
         baseMapper.updateById(updateUser);
-
-        setLoginToken(user);
     }
 
     /**
@@ -229,10 +233,16 @@ public class UserService extends ServiceImpl<UserMapper, User> {
      */
     public void freeze(String uuid) {
         User user = this.getByUuidOrThrow(uuid);
+        User current = ThreadContext.getExistCurrentUser();
+        if (current.getId().equals(user.getId())) {
+            throw new BaseException(A_OPT_ON_SELF_FORBIDDEN);
+        }
+        revokeAllTokens(user.getId());
         User updateUser = new User();
         updateUser.setId(user.getId());
         updateUser.setUserStatus(UserStatusEnum.FREEZE);
         baseMapper.updateById(updateUser);
+        revokeAllTokens(user.getId());
     }
 
     /**
@@ -242,16 +252,33 @@ public class UserService extends ServiceImpl<UserMapper, User> {
      */
     public void editUser(UserEditReq userEditReq) {
         User user = this.getByUuidOrThrow(userEditReq.getUuid());
+        User current = ThreadContext.getExistCurrentUser();
+        boolean passwordChanged = StringUtils.isNotBlank(userEditReq.getPassword());
+        boolean statusChanged = null != userEditReq.getUserStatus() && !userEditReq.getUserStatus().equals(user.getUserStatus());
+        boolean adminChanged = null != userEditReq.getIsAdmin() && !userEditReq.getIsAdmin().equals(user.getIsAdmin());
+        if (current.getId().equals(user.getId())
+                && (adminChanged && Boolean.FALSE.equals(userEditReq.getIsAdmin())
+                || statusChanged && (UserStatusEnum.NORMAL != userEditReq.getUserStatus()
+                || UserStatusEnum.NORMAL != user.getUserStatus()))) {
+            throw new BaseException(A_OPT_ON_SELF_FORBIDDEN);
+        }
+        boolean credentialsChanged = passwordChanged || statusChanged || adminChanged;
+        if (credentialsChanged) {
+            revokeAllTokens(user.getId());
+        }
         User editUser = new User();
         editUser.setId(user.getId());
         BeanUtils.copyProperties(userEditReq, editUser);
-        if (StringUtils.isNotBlank(userEditReq.getPassword())) {
+        if (passwordChanged) {
             String hashed = BCrypt.hashpw(userEditReq.getPassword(), BCrypt.gensalt());
             editUser.setPassword(hashed);
         } else {
             editUser.setPassword(null);
         }
         baseMapper.updateById(editUser);
+        if (credentialsChanged) {
+            revokeAllTokens(user.getId());
+        }
     }
 
     /**
@@ -295,10 +322,19 @@ public class UserService extends ServiceImpl<UserMapper, User> {
 
             throw new BaseException(ErrorEnum.A_LOGIN_ERROR);
         }
+        if (!isActive(user)) {
+            revokeAllTokens(user.getId());
+            throw new BaseException(A_USER_FREEZE);
+        }
 
         //login success
         stringRedisTemplate.delete(failCountKey);
         String token = setLoginToken(user);
+        User latest = getById(user.getId());
+        if (!isActive(latest)) {
+            revokeAllTokens(user.getId());
+            throw new BaseException(A_USER_FREEZE);
+        }
         LoginResp loginResp = new LoginResp();
         loginResp.setToken(token);
         BeanUtils.copyProperties(user, loginResp);
@@ -427,6 +463,17 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         String token = ThreadContext.getToken();
         String tokenKey = MessageFormat.format(USER_TOKEN, token);
         stringRedisTemplate.opsForValue().set(tokenKey, JsonUtil.toJson(updatedUser), AdiConstant.USER_TOKEN_EXPIRE, TimeUnit.HOURS);
+        String tokensKey = MessageFormat.format(USER_TOKENS, userId);
+        stringRedisTemplate.opsForSet().add(tokensKey, token);
+        stringRedisTemplate.expire(tokensKey, AdiConstant.USER_TOKEN_EXPIRE, TimeUnit.HOURS);
+        User entry = ThreadContext.getCurrentUser();
+        User latest = baseMapper.selectById(userId);
+        if (null == latest || null == entry
+                || !Objects.equals(latest.getPassword(), entry.getPassword())
+                || !Objects.equals(latest.getUserStatus(), entry.getUserStatus())
+                || !Objects.equals(latest.getIsAdmin(), entry.getIsAdmin())) {
+            revokeToken(token, userId);
+        }
     }
 
     /**
@@ -440,6 +487,58 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         }
         String tokenKey = MessageFormat.format(USER_TOKEN, token);
         stringRedisTemplate.delete(tokenKey);
+        User user = ThreadContext.getCurrentUser();
+        if (null != user) {
+            stringRedisTemplate.opsForSet().remove(MessageFormat.format(USER_TOKENS, user.getId()), token);
+        }
+    }
+
+    /**
+     * 吊销用户的全部令牌|Revoke all tokens of the user
+     *
+     * @param userId 用户ID|user ID
+     */
+    public void revokeAllTokens(Long userId) {
+        String tokensKey = MessageFormat.format(USER_TOKENS, userId);
+        Set<String> tokens = stringRedisTemplate.opsForSet().members(tokensKey);
+        if (null != tokens && !tokens.isEmpty()) {
+            List<String> tokenKeys = tokens.stream().map(t -> MessageFormat.format(USER_TOKEN, t)).toList();
+            stringRedisTemplate.delete(tokenKeys);
+            stringRedisTemplate.opsForSet().remove(tokensKey, tokens.toArray(new String[0]));
+        }
+    }
+
+    /**
+     * 吊销用户除指定令牌外的全部令牌|Revoke all tokens of the user except the given one
+     * （keepToken 为空时退化为全部吊销，安全侧）|Degenerates to revoking everything when keepToken is absent (safe side)
+     *
+     * @param userId    用户ID|user ID
+     * @param keepToken 保留的令牌|the token to keep
+     */
+    public void revokeOtherTokens(Long userId, String keepToken) {
+        String tokensKey = MessageFormat.format(USER_TOKENS, userId);
+        Set<String> tokens = stringRedisTemplate.opsForSet().members(tokensKey);
+        if (null == tokens || tokens.isEmpty()) {
+            return;
+        }
+        List<String> others = tokens.stream().filter(t -> !Objects.equals(t, keepToken)).toList();
+        if (others.isEmpty()) {
+            return;
+        }
+        List<String> tokenKeys = others.stream().map(t -> MessageFormat.format(USER_TOKEN, t)).toList();
+        stringRedisTemplate.delete(tokenKeys);
+        stringRedisTemplate.opsForSet().remove(tokensKey, others.toArray(new String[0]));
+    }
+
+    /**
+     * 撤回单个令牌并把它从登记册移除|Revoke a single token and remove it from the registry
+     *
+     * @param token  令牌|the token
+     * @param userId 用户ID|user ID
+     */
+    private void revokeToken(String token, Long userId) {
+        stringRedisTemplate.delete(MessageFormat.format(USER_TOKEN, token));
+        stringRedisTemplate.opsForSet().remove(MessageFormat.format(USER_TOKENS, userId), token);
     }
 
     /**
@@ -484,6 +583,9 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         String jsonUser = JsonUtil.toJson(user);
 //        log.info("jsonUser:{}", jsonUser);
         stringRedisTemplate.opsForValue().set(tokenKey, jsonUser, AdiConstant.USER_TOKEN_EXPIRE, TimeUnit.HOURS);
+        String tokensKey = MessageFormat.format(USER_TOKENS, user.getId());
+        stringRedisTemplate.opsForSet().add(tokensKey, token);
+        stringRedisTemplate.expire(tokensKey, AdiConstant.USER_TOKEN_EXPIRE, TimeUnit.HOURS);
         return token;
     }
 
@@ -500,6 +602,17 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         String subject = SpringUtil.getMessage("mail.welcomeSubject");
         String body = MessageFormat.format(SpringUtil.getMessage("mail.welcomeBody"), AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, activeLink);
         adiMailSender.send(subject, body, email);
+    }
+
+    /**
+     * 账号是否可用|Whether the account is active
+     * 存在、未软删、状态为 NORMAL（待激活与冻结均不可用）|Exists, not soft-deleted, and NORMAL (WAIT_CONFIRM and FREEZE are not active)
+     *
+     * @param user 待判断的用户|the user to check
+     * @return 是否可用|true if active
+     */
+    public boolean isActive(User user) {
+        return null != user && !Boolean.TRUE.equals(user.getIsDeleted()) && UserStatusEnum.NORMAL == user.getUserStatus();
     }
 
     /**

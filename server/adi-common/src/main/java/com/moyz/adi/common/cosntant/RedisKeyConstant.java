@@ -40,6 +40,15 @@ public class RedisKeyConstant {
     public static final String USER_TOKEN = "user:token:{0}";
 
     /**
+     * 用户令牌登记册：同一用户多次登录产生的 token 集合（吊销用）
+     * Registry of a user's tokens from multiple logins (for revocation)
+     * {0}:用户id
+     * 值：令牌集合（SET），写入时须与 USER_TOKEN 快照同步并续期
+     * Value: SET of tokens, written and refreshed together with the USER_TOKEN snapshot
+     */
+    public static final String USER_TOKENS = "user:tokens:{0}";
+
+    /**
      * 参数：游客的uuid
      * 值：json.format(guest)
      */

@@ -285,14 +285,14 @@ public class ExtApiService {
     // ========== Private helpers ==========
 
     /**
-     * Resolve the owner of a matched API key; a missing or soft-deleted owner account is rejected
-     * with A_API_KEY_INVALID.
+     * Resolve the owner of a matched API key; an inactive owner (missing, soft-deleted, frozen, or
+     * not yet activated) is rejected with A_API_KEY_INVALID.
      * <p>
-     * 校验 API Key 命中的所有者账号：所有者不存在或已软删的一律拒绝。
+     * 校验 API Key 命中的所有者账号：所有者不可用（不存在、已软删、已冻结或未激活）的一律拒绝。
      */
     private User requireActiveOwner(Long userId) {
         User owner = userService.getById(userId);
-        if (null == owner || Boolean.TRUE.equals(owner.getIsDeleted())) {
+        if (!userService.isActive(owner)) {
             throw new BaseException(A_API_KEY_INVALID);
         }
         return owner;

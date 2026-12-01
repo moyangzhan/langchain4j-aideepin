@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.moyz.adi.common.entity.Character;
 import com.moyz.adi.common.entity.KnowledgeBase;
 import com.moyz.adi.common.entity.User;
+import com.moyz.adi.common.entity.UserExtApiKey;
 import com.moyz.adi.common.entity.Workflow;
+import com.moyz.adi.common.enums.UserStatusEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.CharacterMapper;
 import com.moyz.adi.common.mapper.KnowledgeBaseMapper;
@@ -24,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +47,7 @@ class ExtApiServiceValidateApiKeyTest {
 
     private ExtApiService extApiService;
     private UserService userService;
+    private UserExtApiKeyService userExtApiKeyService;
     private CharacterMapper characterMapper;
     private KnowledgeBaseMapper knowledgeBaseMapper;
     private WorkflowMapper workflowMapper;
@@ -78,7 +82,9 @@ class ExtApiServiceValidateApiKeyTest {
         ReflectionTestUtils.setField(extApiService, "knowledgeBaseService", knowledgeBaseService);
         ReflectionTestUtils.setField(extApiService, "workflowService", workflowService);
         ReflectionTestUtils.setField(extApiService, "userService", userService);
-        ReflectionTestUtils.setField(extApiService, "userExtApiKeyService", mock(UserExtApiKeyService.class));
+        when(userService.isActive(any())).thenCallRealMethod();
+        userExtApiKeyService = mock(UserExtApiKeyService.class);
+        ReflectionTestUtils.setField(extApiService, "userExtApiKeyService", userExtApiKeyService);
 
         ApplicationContext applicationContext = mock(ApplicationContext.class);
         MessageSource messageSource = mock(MessageSource.class);
@@ -129,6 +135,32 @@ class ExtApiServiceValidateApiKeyTest {
         assertNotNull(result.ownerUser());
     }
 
+    @Test
+    void characterKeyOfAFrozenAccountIsRejected() {
+        when(characterMapper.selectOne(any())).thenReturn(character(OWNER_ID));
+        when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, UserStatusEnum.FREEZE));
+
+        assertInvalidKey("character");
+    }
+
+    @Test
+    void characterKeyOfAnUnactivatedAccountIsRejected() {
+        when(characterMapper.selectOne(any())).thenReturn(character(OWNER_ID));
+        when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, UserStatusEnum.WAIT_CONFIRM));
+
+        assertInvalidKey("character");
+    }
+
+    @Test
+    void userLevelKeyOfAFrozenAccountIsRejected() {
+        when(userExtApiKeyService.getByEncryptedKey(eq("draw"), any())).thenReturn(userLevelKey(OWNER_ID));
+        when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, UserStatusEnum.FREEZE));
+
+        BaseException exception = assertThrows(BaseException.class,
+                () -> extApiService.validateUserApiKey(RAW_KEY, "draw"));
+        assertEquals("A0063", exception.getCode());
+    }
+
     private void assertInvalidKey(String type) {
         BaseException exception = assertThrows(BaseException.class, () -> extApiService.validateApiKey(RAW_KEY, type));
         assertEquals("A0063", exception.getCode());
@@ -163,6 +195,21 @@ class ExtApiServiceValidateApiKeyTest {
         user.setId(id);
         user.setName("user-" + id);
         user.setIsDeleted(deleted);
+        user.setUserStatus(UserStatusEnum.NORMAL);
         return user;
+    }
+
+    private User user(Long id, UserStatusEnum status) {
+        User user = user(id, false);
+        user.setUserStatus(status);
+        return user;
+    }
+
+    private UserExtApiKey userLevelKey(Long ownerId) {
+        UserExtApiKey key = new UserExtApiKey();
+        key.setUserId(ownerId);
+        key.setResourceType("draw");
+        key.setApiKey("encrypted-key");
+        return key;
     }
 }
