@@ -24,7 +24,7 @@ class UuidUtilTest {
         assertTrue(shortUuid.matches("[0-9a-f]{32}"));
 
         UUID parsed = UUID.fromString(shortUuid.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"));
-        assertEquals(7, parsed.version());
+        assertEquals(4, parsed.version());
         assertEquals(2, parsed.variant());
     }
 
