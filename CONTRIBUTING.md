@@ -75,6 +75,12 @@ Overall, keep your code style consistent with the existing codebase.
 
 - Use your IDE's default formatting
 - JDK 21 language features
+- **Comment conventions**:
+  - **What to write**: comments state *why*, not *what*. The code already says what it does. Keep only what cannot be inferred from the code — non-obvious constraints, invariants that are easy to break, and externally observable contracts. Do not write design rationale or step-by-step walkthroughs.
+  - **No inline comments inside method bodies.** If a method needs explaining, put it in the method's Javadoc instead.
+  - **Javadoc is a contract, not a walkthrough**: one sentence covering behavior, thresholds, applicable scope. Do not narrate steps (Redis key layout, hashing steps, ordering) — tests pin the behavior.
+  - **Bilingual**: the Chinese description block comes first, then a `<p>` line, then the English block. Do NOT join zh/en descriptions on one line — use the bar form only for `@param` / `@return`.
+  - **Multi-step or multi-condition logic**: use a numbered list (`1. 2. 3.`), one point per line, max 100 characters each; do not use HTML `<ul>`/`<li>`.
 - **Comment convention for compatibility/transitional code**: transitional components (legacy-data migration runners, one-off backfills, e.g. `SegmentNeo4jBackfillRunner`) must document five points in their class-level Javadoc, all mandatory:
   1. **Role**: mark it as compatibility code; reference the formal migration it mirrors (e.g. SQL migration number) and its activation condition (e.g. config flag);
   2. **Purpose**: which refactor introduced it and what problem it solves;

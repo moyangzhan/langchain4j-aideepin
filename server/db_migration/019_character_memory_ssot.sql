@@ -1,6 +1,8 @@
 -- ============================================================
 -- Character memory content SSOT / 角色记忆内容 SSOT
+-- ============================================================
 --
+-- ------------------------ [EN] ------------------------
 -- Purpose: add instruction memory and make the data in the PostgreSQL memory tables the single source of truth for memory content
 -- Main changes:
 --   Section 1: 3 new relational memory tables in PostgreSQL (episodic / semantic / instruction)
@@ -8,8 +10,7 @@
 --   Section 3: data migration when pgvector is used as the memory vector store (optional)
 --   Section 4: data migration when neo4j is used as the memory vector store (optional)
 --
--- ------------------------------------------------------------
---
+-- ------------------------ [CN] ------------------------
 -- 变更目的：新增指令型记忆及将 postgresql 中的记忆表中的数据做为记忆内容的单一事实源
 -- 本次主要改动：
 --   Section 1: 新增 3 张 PostgreSQL 记忆表（情景 / 语义 / 指令）
@@ -149,6 +150,7 @@ COMMENT ON COLUMN adi_character_message_ref_memory_embedding.memory_type IS
 -- ============================================================
 -- Section 3: data migration when pgvector is used as the memory vector store (optional) / 使用 pgvector 做为记忆向量库的情况下的数据迁移（可选）
 --
+-- ------------------------ [EN] ------------------------
 -- !! NOT RUNNABLE AS-IS: replace the two placeholders first (search & replace, the whole "{name:default}" token) !!
 --   Each placeholder embeds the default-install table name after the colon; a non-default embedding model means a different suffix
 --   (openai example: adi_character_memory_embedding_openai_1536 / adi_character_episodic_memory_embedding_openai_1536).
@@ -171,8 +173,7 @@ COMMENT ON COLUMN adi_character_message_ref_memory_embedding.memory_type IS
 --
 -- neo4j vector backends: memory vectors live in the graph store, not in PostgreSQL; see Section 4.
 --
--- ------------------------------------------------------------
---
+-- ------------------------ [CN] ------------------------
 -- ！！不能直接执行：先替换下面两个占位符（查找替换，整段 "{名称:默认值}" 一起替换）！！
 --   每个占位符冒号后内嵌的是默认安装的表名；非默认 embedding 模型后缀不同
 --   （openai 示例：adi_character_memory_embedding_openai_1536 / adi_character_episodic_memory_embedding_openai_1536）。
@@ -242,14 +243,14 @@ SELECT (SELECT count(*) FROM adi_character_memory_episodic WHERE NOT is_deleted)
 -- ============================================================
 -- Section 4: data migration when neo4j is used as the memory vector store / 使用 neo4j 做为记忆向量库的情况下的数据迁移
 --
+-- ------------------------ [EN] ------------------------
 -- Replaces Section 3 when adi.vector-database = neo4j: memory vectors live in neo4j, plain SQL cannot query them, export them with Cypher into a staging table first; follow the steps below to run the migration.
 -- Node labels (base names match the pgvector tables; the semantic label keeps the legacy "conversation" name; suffix per the Section 3 rule):
 --   adi_conversation_memory_embedding{suffix}          semantic memory
 --   adi_character_episodic_memory_embedding{suffix}    episodic memory
 -- Segment metadata is stored as flat node properties under the same keys as the pgvector metadata JSON; nodes carry no hit_count (use 0).
 --
--- ------------------------------------------------------------
---
+-- ------------------------ [CN] ------------------------
 -- adi.vector-database = neo4j 时替代 Section 3：记忆向量存储在 neo4j 中，普通 SQL 无法查询，需用 Cypher 导出到临时表；按以下步骤执行迁移。
 -- 节点 label（基础名与 pgvector 表名一致；语义记忆 label 保留旧名 "conversation"；后缀规则同 Section 3）：
 --   adi_conversation_memory_embedding{后缀}          语义记忆

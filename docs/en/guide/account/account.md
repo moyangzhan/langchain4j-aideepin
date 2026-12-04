@@ -10,8 +10,8 @@
 | Field | Requirement |
 |---|---|
 | Email | Login account and activation-mail recipient |
-| Password | At least 6 characters |
-| Confirm password | Must match ("The two passwords do not match" otherwise) |
+| Password | 6–24 characters |
+| Confirm password | Must match ("Passwords don't match" otherwise) |
 | Captcha | 4 characters; click the image to refresh |
 
 3. Click **Register** — an activation email is sent.
@@ -21,8 +21,8 @@
 
 ## Activation
 
-1. Open the email and click the activation link;
-2. The result page shows **success** with a 5-second countdown back to the home page, or the failure reason (most often an expired link);
+1. Open the email and click the activation link — you land on the confirmation page;
+2. Click the **Activate** button to finish: the page shows **success** with a 5-second countdown back to the home page, or the failure reason (most often an expired link);
 3. If activation is stuck, the admin can activate you from the console.
 
 ## Login & Logout
@@ -32,10 +32,14 @@
 
 ## Forgot Password
 
-Reset via the email link: the system **resets your password to the default one** (stated in the mail).
+Reset via the email link (valid for 8 hours): the system generates a random new password and includes it in the email body.
+
+1. Click the link in the email — you land on the reset confirmation page;
+2. The reset only applies after you click **Confirm reset**: the page shows **success** with a 5-second countdown back to the home page, or the failure reason (most often an expired link);
+3. Then log in with the new password from the email and [change the password](#change-password) in Settings as soon as possible.
 
 > [!WARNING]
-> Log in promptly after the reset and [change the password](#change-password) — don't keep using the default.
+> Opening the link just opens the confirmation page and never changes the password by itself; once confirmed, however, the emailed password stays valid indefinitely, so don't keep using it long-term.
 
 ## Change Password
 

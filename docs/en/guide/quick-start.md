@@ -15,16 +15,16 @@ This page covers three steps: **sign up & activate → get to know the UI → fi
 2. Switch to the **Register** tab.
 3. Fill in:
    - **Email**: your login account and the address receiving the activation mail;
-   - **Password**: at least 6 characters;
-   - **Confirm password**: type the password again ("The two passwords do not match" if different);
+   - **Password**: 6–24 characters;
+   - **Confirm password**: type the password again ("Passwords don't match" if different);
    - **Captcha**: the 4 uppercase letters/digits in the image — click the image to refresh.
 4. Click **Register**. On success the system tells you to check for the activation email.
 
 > [!NOTE]
 > If the mail doesn't arrive, check the spam folder first; if it's still missing, ask the admin to **activate you from the console** (see [Admin Console](admin/admin.md#user-management)).
 
-5. Open the email and click the activation link.
-6. The result page shows **activation successful** with a 5-second countdown back to the home page; on failure the reason is shown (most often an expired link).
+5. Open the email and click the activation link — you land on the confirmation page.
+6. Click the **Activate** button to finish: the page shows **activation successful** with a 5-second countdown back to the home page; on failure the reason is shown (most often an expired link).
 
 > [!TIP]
 > Once activated, log in with your email and password. Password reset and other account tasks: [Sign-up, Login & Settings](account/account.md).
