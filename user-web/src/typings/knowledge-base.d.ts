@@ -122,11 +122,18 @@ declare namespace KnowledgeBase {
     questions?: SegmentQuestion[]
     children?: SegmentChildChunk[]
   }
+  /** Doc-graph pagination edge (KbEdgeDto); endpoint names come from NOT NULL columns */
   interface KbEdge {
+    sourceName: string
+    targetName: string
+    description: string
+    weight?: number
+  }
+  /** Reference-graph edge (GraphEdge): keyed by id, names are display-only and resolved from vertices */
+  interface RefGraphEdge {
     id?: string
     startId?: string
     endId?: string
-    /** Display names resolved from startId/endId (reference-graph endpoints) */
     sourceName?: string
     targetName?: string
     label?: string
@@ -187,7 +194,7 @@ declare namespace KnowledgeBase {
 
   interface QaRecordGraphRef {
     vertices: KbVertex[]
-    edges: KbEdge[]
+    edges: RefGraphEdge[]
   }
 
   interface KbState {

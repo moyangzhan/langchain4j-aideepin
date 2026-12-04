@@ -153,10 +153,11 @@
   import api from '@/api/knowledgeBase'
   import aiModelApi from '@/api/aiModel'
   import { getColumns, KbInfoData } from './columns'
-  const columns = getColumns()
   import { type FormRules } from 'naive-ui'
   import { useDialog } from 'naive-ui'
   import { t } from '@/locales'
+
+  const columns = getColumns()
 
   interface SelectOpt {
     label: string
@@ -322,7 +323,7 @@
     return resp.data
   }
 
-  function onCheckedRow(rowKeys) {
+  function onCheckedRow(_rowKeys) {
     // 选中行回调
   }
 
@@ -366,11 +367,11 @@
     reloadTable()
   }
 
-  function handleSubmit(values: Recordable) {
+  function handleSubmit(_values: Recordable) {
     reloadTable()
   }
 
-  function handleReset(values: Recordable) {
+  function handleReset(_values: Recordable) {
     // 重置回调
   }
 

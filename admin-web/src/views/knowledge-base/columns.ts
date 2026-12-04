@@ -61,49 +61,49 @@ export function getColumns(): BasicColumn<KbInfoData>[] {
     {
       key: 'ingestMaxOverlapSize',
       width: 100,
-      title(column) {
+      title(_column) {
         return wrapTableTitle(t('columns.ingestMaxOverlapSize'))
       },
     },
     {
       key: 'ingestSplitStrategy',
       width: 100,
-      title(column) {
+      title(_column) {
         return wrapTableTitle(t('columns.ingestSplitStrategy'))
       },
     },
     {
       key: 'ingestMaxSegmentSize',
       width: 100,
-      title(column) {
+      title(_column) {
         return wrapTableTitle(t('columns.ingestMaxSegmentSize'))
       },
     },
     {
       key: 'ingestModelName',
       width: 160,
-      title(column) {
+      title(_column) {
         return wrapTableTitle(t('columns.ingestModelName'))
       },
     },
     {
       key: 'retrieveMaxResults',
       width: 100,
-      title(column) {
+      title(_column) {
         return wrapTableTitle(t('columns.retrieveMaxResults'))
       },
     },
     {
       key: 'retrieveMinScore',
       width: 100,
-      title(column) {
+      title(_column) {
         return wrapTableTitle(t('columns.retrieveMinScore'))
       },
     },
     {
       key: 'queryLlmTemperature',
       width: 120,
-      title(column) {
+      title(_column) {
         return wrapTableTitle(t('columns.queryLlmTemperature'))
       },
     },

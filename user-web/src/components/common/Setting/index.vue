@@ -73,7 +73,7 @@ onMounted(() => {
             <SvgIcon class="text-lg" icon="eos-icons:quota-outlined" />
             <span class="ml-2">{{ t('setting.quota') }}</span>
           </template>
-          <Quota :user-config="userConfig" @reloadConfig="fetchConfig" />
+          <Quota :user-config="userConfig" />
         </NTabPane>
         <NTabPane name="ModifyPassword" tab="ModifyPassword">
           <template #tab>

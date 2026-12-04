@@ -16,7 +16,7 @@ const kbStore = useKbStore()
 const loading = ref<boolean>(false)
 const isEmpty = ref<boolean>(false)
 const selectedVertex = ref<KnowledgeBase.KbVertex | null>()
-const selectedEdge = ref<KnowledgeBase.KbEdge | null>()
+const selectedEdge = ref<KnowledgeBase.RefGraphEdge | null>()
 const graphRef = ref<KnowledgeBase.QaRecordGraphRef | null>({ edges: [], vertices: [] })
 let cy: any = null
 

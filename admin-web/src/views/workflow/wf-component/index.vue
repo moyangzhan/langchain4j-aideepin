@@ -90,11 +90,12 @@
   import { BasicForm, FormSchema, useForm } from '@/components/Form/index'
   import workflowApi from '@/api/workflow'
   import { getColumns, ComponentData } from './columns'
-  const columns = getColumns()
   import { PlusOutlined } from '@vicons/antd'
   import { type FormRules } from 'naive-ui'
   import { useDialog } from 'naive-ui'
   import { t } from '@/locales'
+
+  const columns = getColumns()
 
   //'Start', 'End', 'Answer', 'KnowledgeRetrieval', 'Switcher', 'Classifier', 'Template', 'DocumentExtractor', 'KeywordExtractor'
   const nonDeletableNodes = ['Start', 'End']
@@ -237,7 +238,7 @@
     return resp.data
   }
 
-  function onCheckedRow(rowKeys) {
+  function onCheckedRow(_rowKeys) {
     // 选中行回调
   }
 
@@ -300,11 +301,11 @@
     }
   }
 
-  function handleSubmit(values: Recordable) {
+  function handleSubmit(_values: Recordable) {
     reloadTable()
   }
 
-  function handleReset(values: Recordable) {
+  function handleReset(_values: Recordable) {
     // 重置回调
   }
 </script>

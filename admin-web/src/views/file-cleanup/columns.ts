@@ -49,6 +49,7 @@ export function getColumns(): BasicColumn<FileCleanupData>[] {
   return [
     {
       type: 'selection',
+      key: 'selection',
     },
     {
       title: t('columns.fileName'),

@@ -133,7 +133,7 @@ function buildRunStreamHandlers(nodeUuidToRuntimeNodeUuid: Map<string, string>):
         } else if (eventName.includes('[NODE_WAIT_FEEDBACK_BY_')) {
           humanFeedback.value = true
           humanFeedbackTip.value = chunk || ''
-          //New round: clear the previous submission and re-enable the box (submitting stayed true)
+          // New round: clear the previous submission and re-enable the box (submitting stayed true)
           humanFeedbackContent.value = ''
           submitting.value = false
           ms.info(humanFeedbackTip.value)
@@ -164,7 +164,7 @@ function buildRunStreamHandlers(nodeUuidToRuntimeNodeUuid: Map<string, string>):
       })
     },
     errorCallback: (error) => {
-      //A [WF_RESUME_*] prefix marks a soft rejection: duplicate = light hint, expired = terminal with a localized message
+      // A [WF_RESUME_*] prefix marks a soft rejection: duplicate = light hint, expired = terminal with a localized message
       if (error?.includes('[WF_RESUME_DUPLICATE]')) {
         ms.warning(t('workflow.resumeDuplicateSubmit'))
         return
@@ -288,12 +288,12 @@ async function run() {
 }
 
 async function resume() {
-  //No submitting guard here: it stays true during the feedback wait; duplicates are rejected by the backend CAS
+  // No submitting guard here: it stays true during the feedback wait; duplicates are rejected by the backend CAS
   submitting.value = true
   showCurrentExecution.value = true
   tabObj.value.tab = `${tabObj.value.defaultTab} ↓`
   controller = new AbortController()
-  //The box stays read-only showing the submitted content until the next round or a terminal callback
+  // The box stays read-only showing the submitted content until the next round or a terminal callback
   const nodeUuidToRuntimeNodeUuid = new Map<string, string>()
   try {
     await api.workflowRuntimeResumeSse({
@@ -303,12 +303,11 @@ async function resume() {
       },
       signal: controller.signal,
       startCallback: () => {
-        //The resume stream never emits [START] (the runtime state is already known)
+        // The resume stream never emits [START] (the runtime state is already known)
       },
       ...buildRunStreamHandlers(nodeUuidToRuntimeNodeUuid),
     })
-  }
-  catch (error: any) {
+  } catch (error: any) {
     const errorMessage = error?.message ?? t('common.wrong')
     ms.error(errorMessage)
     submitting.value = false

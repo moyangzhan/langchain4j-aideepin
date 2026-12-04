@@ -33,7 +33,7 @@ export const useWfStore = defineStore('wf-store', {
         return []
       }
     },
-    getStartOrFirstNode(state: Workflow.WorkflowState) {
+    getStartOrFirstNode(_state: Workflow.WorkflowState) {
       return (wfUuid: string) => {
         const wf = this.getWorkflowInfo(wfUuid)
         if (!wf)
@@ -45,7 +45,7 @@ export const useWfStore = defineStore('wf-store', {
         return wf.nodes[0]
       }
     },
-    getStartNode(state: Workflow.WorkflowState) {
+    getStartNode(_state: Workflow.WorkflowState) {
       return (wfUuid: string) => {
         const wf = this.getWorkflowInfo(wfUuid)
         if (!wf)
@@ -53,7 +53,7 @@ export const useWfStore = defineStore('wf-store', {
         return wf.nodes.find(item => item.wfComponent && item.wfComponent.name === 'Start')
       }
     },
-    getStartNodeByWfId(state: Workflow.WorkflowState) {
+    getStartNodeByWfId(_state: Workflow.WorkflowState) {
       return (wfId: string) => {
         const wf = this.getWorkflowInfoById(wfId)
         if (!wf)
@@ -102,7 +102,7 @@ export const useWfStore = defineStore('wf-store', {
         return wfRuntime
       }
     },
-    getRuntimeNode(state: Workflow.WorkflowState) {
+    getRuntimeNode(_state: Workflow.WorkflowState) {
       return (wfRuntimeUuid: string, runtimeNodeUuid: string) => {
         const wfRuntime = this.getWfRuntime(wfRuntimeUuid)
         if (!wfRuntime)

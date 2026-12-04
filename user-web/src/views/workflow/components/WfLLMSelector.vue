@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { h, ref, computed, onMounted } from 'vue'
+import { computed, h, onMounted, ref } from 'vue'
 import { NSelect, NTooltip } from 'naive-ui'
 import type { SelectOption } from 'naive-ui'
 import type { VNodeChild } from 'vue'
@@ -52,7 +52,7 @@ function renderLabel(option: SelectOption): VNodeChild {
         h(
           'span',
           {
-            class: (isUnhealthy ? 'text-red-500' : 'text-green-500') + ' mr-1',
+            class: `${isUnhealthy ? 'text-red-500' : 'text-green-500'} mr-1`,
           },
           '●',
         ),

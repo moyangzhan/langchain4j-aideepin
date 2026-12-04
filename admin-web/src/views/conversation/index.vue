@@ -65,11 +65,12 @@
   import { BasicForm, FormSchema, useForm } from '@/components/Form/index'
   import characterApi from '@/api/conversation'
   import { getColumns } from './columns'
-  const columns = getColumns()
   import { type FormRules } from 'naive-ui'
   import { useDialog } from 'naive-ui'
   import { Character } from '/#/conversation'
   import { t } from '@/locales'
+
+  const columns = getColumns()
 
   const newUserRules: FormRules = {
     name: {

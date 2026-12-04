@@ -117,13 +117,14 @@
   import { FormSchema, useForm } from '@/components/Form/index'
   import api from '@/api/modelPlatform'
   import { AiPlatformData, getColumns } from './platformColumns'
-  const columns = getColumns()
   import { PlusOutlined } from '@vicons/antd'
   import { getYesNo, getDefaultModelPlatforms } from '@/utils/constants'
-  const YES_NO = getYesNo()
-  const DEFAULT_MODEL_PLATFORMS = getDefaultModelPlatforms()
   import { type FormRules, useDialog } from 'naive-ui'
   import { t } from '@/locales'
+
+  const columns = getColumns()
+  const YES_NO = getYesNo()
+  const DEFAULT_MODEL_PLATFORMS = getDefaultModelPlatforms()
 
   const showEditModal = ref(false)
   const formBtnLoading = ref(false)

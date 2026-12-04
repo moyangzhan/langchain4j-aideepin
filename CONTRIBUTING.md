@@ -109,8 +109,10 @@ Schema changes ship as numbered SQL scripts (`server/db_migration/NNN_*.sql`, in
 2. Create a feature branch from `main` (e.g. `feature/add-xxx`)
 3. Commit your code following the commit convention above
 4. Make sure the following checks pass before submitting your PR:
-   - **Backend**: `mvn compile` succeeds, application starts without errors
-   - **Frontend**: `pnpm lint` passes, `pnpm build` succeeds
+   - **Backend** (requires JDK 21): `mvn test` passes under `server/`
+   - **Frontend**: `pnpm lint` passes; `user-web` also passes `pnpm run build` (type check + build), `admin-web` also passes `pnpm run type-check`
+
+   These checks run automatically on every pull request — a failing check blocks the merge.
 5. Push to your fork
 6. Open a Pull Request against the `main` branch
 
