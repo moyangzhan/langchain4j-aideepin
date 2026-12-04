@@ -67,8 +67,13 @@ public class UserService extends ServiceImpl<UserMapper, User> {
     @Resource
     private AdiProperties adiProperties;
 
-    @Value("${spring.application.name}")
-    private String appName;
+    /**
+     * 待确认的重置：目标账号与新密码
+     * <p>
+     * A pending reset: the target account and its new password
+     */
+    private record PendingReset(User target, String newPassword) {
+    }
 
     /**
      * 通过邮箱获取用户|Get user by email
@@ -84,19 +89,59 @@ public class UserService extends ServiceImpl<UserMapper, User> {
     }
 
     /**
-     * 通过邮箱找回密码|Forgot password by email
+     * 发起重置密码。重复发起复用同一新密码与链接；1 小时内最多 3 次
+     * <p>
+     * Initiate password reset. Repeated requests reuse the same new password and link; max 3 per email per hour
      *
-     * @param email 邮箱|email
+     * @param email 注册邮箱|the registered email
      */
     public void forgotPassword(String email) {
+        String limitKey = MessageFormat.format(FIND_MY_PASSWORD_LIMIT, email);
+        Long count = stringRedisTemplate.opsForValue().increment(limitKey);
+        if (count != null && count == 1) {
+            stringRedisTemplate.expire(limitKey, 1, TimeUnit.HOURS);
+        }
+        if (count != null && count > AdiConstant.FORGOT_PASSWORD_MAX_PER_HOUR) {
+            throw new BaseException(A_FORGOT_TOO_FREQUENT);
+        }
         User user = getByEmail(email);
-        String code = UuidUtil.createToken();
-        String key = MessageFormat.format(FIND_MY_PASSWORD, code);
-        stringRedisTemplate.opsForValue().set(key, user.getId().toString(), 8, TimeUnit.HOURS);
-        String resetLink = adiProperties.getBackendUrl() + "/auth/password/reset?code=" + code;
+        String latestKey = MessageFormat.format(FIND_MY_PASSWORD_LATEST, email);
+        String pendingCode = stringRedisTemplate.opsForValue().get(latestKey);
+        String pendingTemp = StringUtils.isNotBlank(pendingCode)
+                ? stringRedisTemplate.opsForValue().get(MessageFormat.format(USER_FIND_PASSWORD_TEMP, pendingCode))
+                : null;
+        String pendingUserId = StringUtils.isNotBlank(pendingCode)
+                ? stringRedisTemplate.opsForValue().get(MessageFormat.format(FIND_MY_PASSWORD, pendingCode))
+                : null;
+        String code;
+        String tempPassword;
+        // 仅复用属于当前用户的待处理 code：软删后重新注册会换 id，复用旧 code 会发出无效链接
+        // Reuse only a pending code owned by this user: a re-registered account has a new id
+        boolean reusable = StringUtils.isNoneBlank(pendingCode, pendingTemp, pendingUserId)
+                && pendingUserId.equals(user.getId().toString());
+        if (reusable) {
+            code = pendingCode;
+            tempPassword = pendingTemp;
+            // 重发即续期：邮件正文总是声称 8 小时，三个键必须同步续到同一有效期
+            // Resending renews all three keys together, so the 8-hour claim in the mail stays true
+            String key = MessageFormat.format(FIND_MY_PASSWORD, code);
+            String tempKey = MessageFormat.format(USER_FIND_PASSWORD_TEMP, code);
+            stringRedisTemplate.opsForValue().set(key, pendingUserId, AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, TimeUnit.HOURS);
+            stringRedisTemplate.opsForValue().set(tempKey, tempPassword, AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, TimeUnit.HOURS);
+            stringRedisTemplate.opsForValue().set(latestKey, code, AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, TimeUnit.HOURS);
+        } else {
+            code = AesUtil.generateRandomKey();
+            tempPassword = AesUtil.generateRandomKey();
+            String key = MessageFormat.format(FIND_MY_PASSWORD, code);
+            String tempKey = MessageFormat.format(USER_FIND_PASSWORD_TEMP, code);
+            stringRedisTemplate.opsForValue().set(key, user.getId().toString(), AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, TimeUnit.HOURS);
+            stringRedisTemplate.opsForValue().set(tempKey, tempPassword, AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, TimeUnit.HOURS);
+            stringRedisTemplate.opsForValue().set(latestKey, code, AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, TimeUnit.HOURS);
+        }
+        String resetLink = adiProperties.getFrontendUrl() + "/#/password-reset?code=" + code;
         String subject = SpringUtil.getMessage("mail.resetPasswordSubject");
-        String body = MessageFormat.format(SpringUtil.getMessage("mail.resetPasswordBody"), AdiConstant.DEFAULT_PASSWORD, AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, resetLink);
-        adiMailSender.send(subject, body, email);
+        String body = MessageFormat.format(SpringUtil.getMessage("mail.resetPasswordBody"), tempPassword, AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, resetLink);
+        adiMailSender.sendHtml(subject, body, email);
     }
 
     /**
@@ -115,6 +160,7 @@ public class UserService extends ServiceImpl<UserMapper, User> {
             throw new BaseException(A_LOGIN_CAPTCHA_ERROR);
         }
         stringRedisTemplate.delete(captchaIdKey);
+        assertPasswordPolicy(password);
 
         User user = ChainWrappers.lambdaQueryChain(baseMapper).eq(User::getIsDeleted, false).eq(User::getEmail, email).one();
         if (null != user && user.getUserStatus() == UserStatusEnum.NORMAL) {
@@ -146,23 +192,58 @@ public class UserService extends ServiceImpl<UserMapper, User> {
     }
 
     /**
-     * 重置密码|Reset password
+     * 重置密码确认：设为邮件中的新密码并吊销全部会话，code 一次性
+     * <p>
+     * Confirm password reset: applies the emailed new password, revokes all sessions; the code is single-use
      *
-     * @param code 重置密码code|reset password code
+     * @param code 重置码|reset code
      */
     public void resetPassword(String code) {
-        String key = MessageFormat.format(FIND_MY_PASSWORD, code);
-        String userId = stringRedisTemplate.opsForValue().get(key);
-        if (StringUtils.isBlank(userId)) {
+        PendingReset pending = resolvePendingReset(code);
+        Long userId = pending.target().getId();
+        revokeAllTokens(userId);
+        User updateUser = new User();
+        updateUser.setId(userId);
+        updateUser.setPassword(BCrypt.hashpw(pending.newPassword(), BCrypt.gensalt()));
+        baseMapper.updateById(updateUser);
+        revokeAllTokens(userId);
+        stringRedisTemplate.delete(MessageFormat.format(FIND_MY_PASSWORD, code));
+        stringRedisTemplate.delete(MessageFormat.format(USER_FIND_PASSWORD_TEMP, code));
+        stringRedisTemplate.delete(MessageFormat.format(FIND_MY_PASSWORD_LATEST, pending.target().getEmail()));
+    }
+
+    /**
+     * 预览重置目标账号，供确认页显示「正在重置哪个账号」；只读，不消费 code
+     * <p>
+     * Preview the reset target so the confirmation page can show which account is being reset; read-only, never consumes the code
+     *
+     * @param code 重置码|reset code
+     * @return 账号名字与邮箱|the account name and email
+     */
+    public PasswordResetPreviewResp previewReset(String code) {
+        User target = resolvePendingReset(code).target();
+        PasswordResetPreviewResp resp = new PasswordResetPreviewResp();
+        resp.setName(target.getName());
+        resp.setEmail(target.getEmail());
+        return resp;
+    }
+
+    /**
+     * 校验重置码并读取待生效的新密码，不消费 code
+     * <p>
+     * Validates the reset code and reads the pending new password without consuming the code
+     */
+    private PendingReset resolvePendingReset(String code) {
+        String userId = stringRedisTemplate.opsForValue().get(MessageFormat.format(FIND_MY_PASSWORD, code));
+        String newPassword = stringRedisTemplate.opsForValue().get(MessageFormat.format(USER_FIND_PASSWORD_TEMP, code));
+        if (StringUtils.isBlank(userId) || StringUtils.isBlank(newPassword)) {
             throw new BaseException(A_FIND_PASSWORD_CODE_ERROR);
         }
-        revokeAllTokens(Long.parseLong(userId));
-        User updateUser = new User();
-        updateUser.setId(Long.parseLong(userId));
-        updateUser.setPassword(BCrypt.hashpw(AdiConstant.DEFAULT_PASSWORD, BCrypt.gensalt()));
-        baseMapper.updateById(updateUser);
-        revokeAllTokens(Long.parseLong(userId));
-        stringRedisTemplate.delete(key);
+        User target = getById(Long.parseLong(userId));
+        if (null == target || Boolean.TRUE.equals(target.getIsDeleted())) {
+            throw new BaseException(A_FIND_PASSWORD_CODE_ERROR);
+        }
+        return new PendingReset(target, newPassword);
     }
 
     /**
@@ -178,6 +259,7 @@ public class UserService extends ServiceImpl<UserMapper, User> {
             throw new BaseException(A_OLD_PASSWORD_INVALID);
         }
 
+        assertPasswordPolicy(newPassword);
         String hashed = BCrypt.hashpw(newPassword, BCrypt.gensalt());
         User updateUser = new User();
         updateUser.setId(user.getId());
@@ -192,24 +274,49 @@ public class UserService extends ServiceImpl<UserMapper, User> {
      * @param activeCode 激活码|activation code
      */
     public void active(String activeCode) {
-        String activeCodeKey = MessageFormat.format(AUTH_ACTIVE_CODE, activeCode);
-        String email = stringRedisTemplate.opsForValue().get(activeCodeKey);
-        if (StringUtils.isBlank(email)) {
-            throw new BaseException(A_ACTIVE_CODE_INVALID);
-        }
-
-        User user = this.lambdaQuery().eq(User::getEmail, email).eq(User::getIsDeleted, false).oneOpt().orElse(null);
-        if (null == user) {
-            throw new BaseException(A_USER_NOT_EXIST);
-        }
-
-        stringRedisTemplate.delete(activeCodeKey);
-
+        User user = resolveActiveTarget(activeCode);
+        stringRedisTemplate.delete(MessageFormat.format(AUTH_ACTIVE_CODE, activeCode));
         User updateUser = new User();
         updateUser.setId(user.getId());
         updateUser.setUserStatus(UserStatusEnum.NORMAL);
         updateUser.setActiveTime(LocalDateTime.now());
         baseMapper.updateById(updateUser);
+    }
+
+    /**
+     * 预览激活目标账号，供确认页显示「正在激活哪个账号」并提前暴露无效链接；只读，不消费 code
+     * <p>
+     * Preview the activation target so the confirmation page can show which account is being activated and surface a dead link up front; read-only, never consumes the code
+     *
+     * @param activeCode 激活码|activation code
+     * @return 账号名字与邮箱|the account name and email
+     */
+    public PasswordResetPreviewResp previewActive(String activeCode) {
+        User user = resolveActiveTarget(activeCode);
+        PasswordResetPreviewResp resp = new PasswordResetPreviewResp();
+        resp.setName(user.getName());
+        resp.setEmail(user.getEmail());
+        return resp;
+    }
+
+    /**
+     * 校验激活码并返回目标用户，不消费 code
+     * <p>
+     * Validates the activation code and returns the target user without consuming the code
+     */
+    private User resolveActiveTarget(String activeCode) {
+        String email = stringRedisTemplate.opsForValue().get(MessageFormat.format(AUTH_ACTIVE_CODE, activeCode));
+        if (StringUtils.isBlank(email)) {
+            throw new BaseException(A_ACTIVE_CODE_INVALID);
+        }
+        User user = this.lambdaQuery().eq(User::getEmail, email).eq(User::getIsDeleted, false).oneOpt().orElse(null);
+        if (null == user) {
+            throw new BaseException(A_USER_NOT_EXIST);
+        }
+        if (user.getUserStatus() == UserStatusEnum.FREEZE) {
+            throw new BaseException(A_USER_FREEZE);
+        }
+        return user;
     }
 
     /**
@@ -263,17 +370,17 @@ public class UserService extends ServiceImpl<UserMapper, User> {
             throw new BaseException(A_OPT_ON_SELF_FORBIDDEN);
         }
         boolean credentialsChanged = passwordChanged || statusChanged || adminChanged;
-        if (credentialsChanged) {
-            revokeAllTokens(user.getId());
-        }
         User editUser = new User();
         editUser.setId(user.getId());
         BeanUtils.copyProperties(userEditReq, editUser);
         if (passwordChanged) {
-            String hashed = BCrypt.hashpw(userEditReq.getPassword(), BCrypt.gensalt());
-            editUser.setPassword(hashed);
+            assertPasswordPolicy(userEditReq.getPassword());
+            editUser.setPassword(BCrypt.hashpw(userEditReq.getPassword(), BCrypt.gensalt()));
         } else {
             editUser.setPassword(null);
+        }
+        if (credentialsChanged) {
+            revokeAllTokens(user.getId());
         }
         baseMapper.updateById(editUser);
         if (credentialsChanged) {
@@ -282,7 +389,9 @@ public class UserService extends ServiceImpl<UserMapper, User> {
     }
 
     /**
-     * 登录|Login
+     * 登录。密码错误只回统一文案；冻结则吊销全部令牌；凭证在登录期间被更换则拒绝
+     * <p>
+     * Login. Wrong password yields the generic message; frozen accounts get all tokens revoked; a credential rotated mid-login is rejected
      *
      * @param loginReq 登录请求|login request
      * @return 登录响应|login response
@@ -334,6 +443,11 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         if (!isActive(latest)) {
             revokeAllTokens(user.getId());
             throw new BaseException(A_USER_FREEZE);
+        }
+        if (!Objects.equals(latest.getPassword(), user.getPassword())
+                && !BCrypt.checkpw(loginReq.getPassword(), latest.getPassword())) {
+            revokeAllTokens(user.getId());
+            throw new BaseException(ErrorEnum.A_LOGIN_ERROR);
         }
         LoginResp loginResp = new LoginResp();
         loginResp.setToken(token);
@@ -494,7 +608,9 @@ public class UserService extends ServiceImpl<UserMapper, User> {
     }
 
     /**
-     * 吊销用户的全部令牌|Revoke all tokens of the user
+     * 吊销用户的全部令牌
+     * <p>
+     * Revoke all tokens of the user
      *
      * @param userId 用户ID|user ID
      */
@@ -509,8 +625,9 @@ public class UserService extends ServiceImpl<UserMapper, User> {
     }
 
     /**
-     * 吊销用户除指定令牌外的全部令牌|Revoke all tokens of the user except the given one
-     * （keepToken 为空时退化为全部吊销，安全侧）|Degenerates to revoking everything when keepToken is absent (safe side)
+     * 吊销用户除指定令牌外的全部令牌（keepToken 为空时退化为全部吊销）
+     * <p>
+     * Revoke all tokens of the user except the given one (an empty keepToken revokes everything)
      *
      * @param userId    用户ID|user ID
      * @param keepToken 保留的令牌|the token to keep
@@ -531,7 +648,9 @@ public class UserService extends ServiceImpl<UserMapper, User> {
     }
 
     /**
-     * 撤回单个令牌并把它从登记册移除|Revoke a single token and remove it from the registry
+     * 撤回单个令牌并从登记册移除
+     * <p>
+     * Revoke a single token and remove it from the registry
      *
      * @param token  令牌|the token
      * @param userId 用户ID|user ID
@@ -595,24 +714,44 @@ public class UserService extends ServiceImpl<UserMapper, User> {
      * @param email 用户邮箱|user email
      */
     public void sendActiveEmail(String email) {
-        String activeCode = UuidUtil.createToken();
+        String activeCode = AesUtil.generateRandomKey();
         String activeCodeKey = MessageFormat.format(AUTH_ACTIVE_CODE, activeCode);
         stringRedisTemplate.opsForValue().set(activeCodeKey, email, AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, TimeUnit.HOURS);
-        String activeLink = adiProperties.getBackendUrl() + "/auth/active?code=" + activeCode;
+        String activeLink = adiProperties.getFrontendUrl() + "/#/active?code=" + activeCode;
         String subject = SpringUtil.getMessage("mail.welcomeSubject");
         String body = MessageFormat.format(SpringUtil.getMessage("mail.welcomeBody"), AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, activeLink);
-        adiMailSender.send(subject, body, email);
+        adiMailSender.sendHtml(subject, body, email);
     }
 
     /**
-     * 账号是否可用|Whether the account is active
-     * 存在、未软删、状态为 NORMAL（待激活与冻结均不可用）|Exists, not soft-deleted, and NORMAL (WAIT_CONFIRM and FREEZE are not active)
+     * 账号是否可用：存在、未软删、状态为 NORMAL
+     * <p>
+     * Whether the account is usable: exists, not soft-deleted, status NORMAL
      *
      * @param user 待判断的用户|the user to check
      * @return 是否可用|true if active
      */
     public boolean isActive(User user) {
         return null != user && !Boolean.TRUE.equals(user.getIsDeleted()) && UserStatusEnum.NORMAL == user.getUserStatus();
+    }
+
+    /**
+     * 密码规则：6~24 个字符，仅用于「设置密码」入口，登录与重置密码不受此限
+     * <p>
+     * Password policy: 6–24 characters, enforced only at set-password entry points; login and recovery are exempt
+     *
+     * @param password 待校验密码|the password to check
+     */
+    public void assertPasswordPolicy(String password) {
+        if (StringUtils.isBlank(password)) {
+            throw new BaseException(A_PASSWORD_NOT_BLANK);
+        }
+        if (password.length() < 6) {
+            throw new BaseException(A_PASSWORD_TOO_SHORT);
+        }
+        if (password.length() > 24) {
+            throw new BaseException(A_PASSWORD_TOO_LONG);
+        }
     }
 
     /**
@@ -700,6 +839,7 @@ public class UserService extends ServiceImpl<UserMapper, User> {
             throw new BaseException(A_USER_EXIST);
         }
 
+        assertPasswordPolicy(addUserReq.getPassword());
         String hashed = BCrypt.hashpw(addUserReq.getPassword(), BCrypt.gensalt());
         String uuid = UuidUtil.createShort();
         User newOne = new User();

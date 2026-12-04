@@ -14,8 +14,6 @@ public class AdiProperties {
 
     private String frontendUrl;
 
-    private String backendUrl;
-
     private Proxy proxy;
 
     private String embeddingModel;

@@ -1,12 +1,14 @@
 package com.moyz.adi.chat.controller;
 
 import com.moyz.adi.common.config.AdiProperties;
+import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.dto.LoginReq;
 import com.moyz.adi.common.dto.LoginResp;
+import com.moyz.adi.common.dto.PasswordResetPreviewResp;
 import com.moyz.adi.common.dto.RegisterReq;
-import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.searchengine.SearchEngineServiceContext;
 import com.moyz.adi.common.service.UserService;
+import com.moyz.adi.common.util.SpringUtil;
 import com.moyz.adi.common.vo.SearchEngineInfo;
 import com.ramostear.captcha.HappyCaptcha;
 import com.ramostear.captcha.support.CaptchaType;
@@ -20,25 +22,20 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.NotBlank;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.validator.constraints.Length;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.net.URLEncoder;
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.stream.Collectors;
 
-import static com.moyz.adi.common.enums.ErrorEnum.B_ACTIVE_USER_ERROR;
-import static com.moyz.adi.common.enums.ErrorEnum.B_RESET_PASSWORD_ERROR;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 
 
 @Slf4j
 @Tag(name = "权限controller | Auth Controller", description = "权限controller | Auth Controller")
-@Validated
 @RestController
 @RequestMapping("auth")
 public class AuthController {
@@ -51,9 +48,9 @@ public class AuthController {
 
     @Operation(summary = "注册 | Register")
     @PostMapping(value = "/register", produces = MediaType.TEXT_PLAIN_VALUE)
-    public String register(@RequestBody RegisterReq registerReq) {
+    public String register(@Validated @RequestBody RegisterReq registerReq) {
         userService.register(registerReq.getEmail(), registerReq.getPassword(), registerReq.getCaptchaId(), registerReq.getCaptchaCode());
-        return "Activation link sent to your email, please check and activate";
+        return SpringUtil.getMessage("AUTH_REGISTER_EMAIL_SENT");
     }
 
     @Operation(summary = "注册的验证码 | Registration Captcha")
@@ -61,56 +58,59 @@ public class AuthController {
     public void registerCaptcha(@Parameter(description = "验证码ID | Captcha ID") @RequestParam @Length(min = 32) String captchaId,
                                 HttpServletRequest request,
                                 HttpServletResponse response) {
-        HappyCaptcha happyCaptcha = HappyCaptcha.require(request, response).type(CaptchaType.WORD_NUMBER_UPPER).build().finish();
+        // HappyCaptcha 默认生成 5 位；RegisterReq.captchaCode 固定 4 位，必须显式指定长度否则永远校验失败
+        // HappyCaptcha defaults to 5 characters while RegisterReq.captchaCode requires exactly 4 — set it explicitly or nothing ever validates
+        HappyCaptcha happyCaptcha = HappyCaptcha.require(request, response)
+                .type(CaptchaType.WORD_NUMBER_UPPER).length(AdiConstant.AUTH_CAPTCHA_LENGTH).build().finish();
         String captchaCode = happyCaptcha.getCode();
         userService.cacheRegisterCaptcha(captchaId, captchaCode);
         happyCaptcha.output();
     }
 
-    @Operation(summary = "激活 | Activate")
+    @Operation(summary = "激活链接兼容（旧邮件链接，重定向到前端激活页）| Legacy activation link, redirects to the frontend activation page")
     @GetMapping("active")
-    public boolean active(@RequestParam("code") String activeCode, HttpServletResponse response) {
+    public void activeCompat(@RequestParam("code") String activeCode, HttpServletResponse response) throws IOException {
+        response.sendRedirect(adiProperties.getFrontendUrl() + "/#/active?code=" + URLEncoder.encode(activeCode, StandardCharsets.UTF_8));
+    }
 
-        try {
-            userService.active(activeCode);
-            response.sendRedirect(adiProperties.getFrontendUrl() + "/#/active?active=success&msg=" + URLEncoder.encode("Activation successful, please login", Charset.defaultCharset()));
-        } catch (IOException e) {
-            log.error("auth.active1:", e);
-            try {
-                response.sendRedirect(adiProperties.getFrontendUrl() + "/#/active?active=fail&msg=" + URLEncoder.encode("Activation failed: system error, please register or login again", Charset.defaultCharset()));
-            } catch (IOException ex) {
-                log.error("auth.active2:", ex);
-                throw new BaseException(B_ACTIVE_USER_ERROR);
-            }
-        } catch (Exception e) {
-            try {
-                response.sendRedirect(adiProperties.getFrontendUrl() + "/#/active?active=fail&msg=" + URLEncoder.encode(e.getMessage(), Charset.defaultCharset()));
-            } catch (IOException ex) {
-                log.error("auth.active3:", ex);
-                throw new BaseException(B_ACTIVE_USER_ERROR);
-            }
-        }
+    @Operation(summary = "激活 | Activate")
+    @PostMapping("active")
+    public boolean active(@RequestParam("code") String activeCode) {
+        userService.active(activeCode);
         return true;
+    }
+
+    @Operation(summary = "激活预览（确认页展示账号，不消费 code）| Activation preview for the confirmation page, never consumes the code")
+    @GetMapping("active/preview")
+    public PasswordResetPreviewResp activePreview(@RequestParam @NotBlank String code) {
+        return userService.previewActive(code);
     }
 
     @Operation(summary = "忘记密码 | Forgot Password")
     @PostMapping("password/forgot")
     public String forgotPassword(@RequestParam @NotBlank String email) {
         userService.forgotPassword(email);
-        return "Reset password link sent to your email";
+        return SpringUtil.getMessage("AUTH_FORGOT_EMAIL_SENT");
     }
 
 
-    @Operation(summary = "重置密码 | Reset Password")
+    @Operation(summary = "重置密码链接（旧邮件链接，重定向到前端确认页）| Legacy password reset link, redirects to the frontend confirmation page")
     @GetMapping("/password/reset")
-    public void resetPassword(@RequestParam @NotBlank String code, HttpServletResponse response) {
+    public void resetPasswordCompat(@RequestParam("code") String code, HttpServletResponse response) throws IOException {
+        response.sendRedirect(adiProperties.getFrontendUrl() + "/#/password-reset?code=" + URLEncoder.encode(code, StandardCharsets.UTF_8));
+    }
+
+    @Operation(summary = "重置密码预览（确认页展示账号，不消费 code）| Reset preview for the confirmation page, never consumes the code")
+    @GetMapping("/password/reset/preview")
+    public PasswordResetPreviewResp resetPasswordPreview(@RequestParam @NotBlank String code) {
+        return userService.previewReset(code);
+    }
+
+    @Operation(summary = "重置密码确认 | Confirm Password Reset")
+    @PostMapping("/password/reset")
+    public String resetPassword(@RequestParam @NotBlank String code) {
         userService.resetPassword(code);
-        try {
-            response.sendRedirect(adiProperties.getFrontendUrl() + "/#/active?active=success&msg=" + URLEncoder.encode("Password has been reset", Charset.defaultCharset()));
-        } catch (IOException e) {
-            log.error("resetPassword:", e);
-            throw new BaseException(B_RESET_PASSWORD_ERROR);
-        }
+        return SpringUtil.getMessage("AUTH_RESET_DONE");
     }
 
     @Operation(summary = "登录 | Login")
@@ -126,7 +126,10 @@ public class AuthController {
     @Operation(summary = "获取登录验证码 | Get Login Captcha")
     @GetMapping("/login/captcha")
     public void captcha(@RequestParam @Length(min = 32) String captchaId, HttpServletRequest request, HttpServletResponse response) {
-        HappyCaptcha happyCaptcha = HappyCaptcha.require(request, response).type(CaptchaType.WORD_NUMBER_UPPER).build().finish();
+        // 与注册验证码保持一致：显式 4 位（HappyCaptcha 默认 5 位）
+        // Same as the registration captcha: 4 characters explicitly (HappyCaptcha defaults to 5)
+        HappyCaptcha happyCaptcha = HappyCaptcha.require(request, response)
+                .type(CaptchaType.WORD_NUMBER_UPPER).length(AdiConstant.AUTH_CAPTCHA_LENGTH).build().finish();
         String captchaCode = happyCaptcha.getCode();
         userService.cacheLoginCaptcha(captchaId, captchaCode);
         happyCaptcha.output();

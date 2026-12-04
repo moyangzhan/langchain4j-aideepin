@@ -69,9 +69,6 @@ adi:
   # Frontend URL
   # 前端地址
   frontend-url: http://localhost:1002
-  # Backend URL
-  # 后端地址
-  backend-url: http://localhost:1002/api
   proxy:
     # Enable proxy
     # 是否启用代理

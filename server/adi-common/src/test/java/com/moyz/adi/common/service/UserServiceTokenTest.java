@@ -456,6 +456,8 @@ class UserServiceTokenTest {
     @Test
     void resetPasswordRevokesAllTokensBeforeWritingDatabaseThenDeletesTheCode() {
         when(values.get("user:find:password:code-9")).thenReturn("1");
+        when(values.get("user:find:password:temp:code-9")).thenReturn(hashpw("temp-pass", gensalt()));
+        when(userMapper.selectById(1L)).thenReturn(user(1L, UserStatusEnum.NORMAL));
         when(sets.members(USER_TOKENS_KEY)).thenReturn(Set.of("tok-a"));
         when(redis.delete(anyList())).thenReturn(1L);
         when(userMapper.updateById(any(User.class))).thenReturn(1);
@@ -467,6 +469,7 @@ class UserServiceTokenTest {
         order.verify(userMapper).updateById(any(User.class));
         order.verify(sets).members(USER_TOKENS_KEY);
         order.verify(redis).delete("user:find:password:code-9");
+        order.verify(redis).delete("user:find:password:temp:code-9");
         verify(redis, atLeastOnce()).delete(argThat((List<String> keys) -> keys.contains("user:token:tok-a")));
         verify(sets, atLeastOnce()).remove(eq(USER_TOKENS_KEY), any(String[].class));
     }
@@ -519,6 +522,30 @@ class UserServiceTokenTest {
 
         verify(redis).delete("user:token:tok-1");
         verify(sets, never()).remove(anyString(), any(String[].class));
+    }
+
+    @Test
+    void loginRacingPasswordChangeRejectsTheStalePasswordToken() {
+        User old = user(1L, UserStatusEnum.NORMAL);
+        User rotated = user(1L, UserStatusEnum.NORMAL);
+        rotated.setPassword(hashpw("brand-new-pass", gensalt()));
+        when(userMapper.selectList(any())).thenReturn(List.of(old));
+        when(userMapper.selectOne(any())).thenReturn(old);
+        when(userMapper.selectById(1L)).thenReturn(rotated);
+        AtomicReference<String> issuedToken = new AtomicReference<>();
+        doAnswer(invocation -> {
+            String tokenKey = invocation.getArgument(0);
+            issuedToken.set(tokenKey.substring("user:token:".length()));
+            return null;
+        }).when(values).set(anyString(), anyString(), anyLong(), any(TimeUnit.class));
+        when(sets.members(USER_TOKENS_KEY)).thenAnswer(invocation -> Set.of(issuedToken.get()));
+
+        BaseException exception = assertThrows(BaseException.class, () -> userService.login(loginReq()));
+        assertEquals("A0004", exception.getCode());
+
+        assertNotNull(issuedToken.get());
+        verify(redis).delete(argThat((List<String> keys) -> keys.contains("user:token:" + issuedToken.get())));
+        verify(sets, atLeastOnce()).remove(eq(USER_TOKENS_KEY), any(String[].class));
     }
 
     private LoginReq loginReq() {

@@ -30,13 +30,23 @@ public class AdiConstant {
     public static final int AUTH_ACTIVE_CODE_EXPIRE = 8;
 
     /**
+     * 图形验证码位数。生成端（HappyCaptcha，默认 5 位）与校验端（RegisterReq）必须共用此常量
+     * <p>
+     * Captcha length. The generator (HappyCaptcha defaults to 5) and the validator (RegisterReq) must share this constant
+     */
+    public static final int AUTH_CAPTCHA_LENGTH = 4;
+
+    /**
      * token存活时间（8小时）
      */
     public static final int USER_TOKEN_EXPIRE = 8;
 
-    public static final String DEFAULT_PASSWORD = "123456";
-
     public static final int LOGIN_MAX_FAIL_TIMES = 3;
+
+    /**
+     * 同一邮箱 1 小时内允许发起重置密码的次数
+     */
+    public static final int FORGOT_PASSWORD_MAX_PER_HOUR = 3;
 
     public static final String[] WEB_RESOURCES = {
             "/swagger-ui/index.html",

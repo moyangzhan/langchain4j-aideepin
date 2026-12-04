@@ -53,7 +53,6 @@ mybatis-plus:
 adi:
   host: ${ADI_HOST:aideepin.com}
   frontend-url: http://www.${adi.host}
-  backend-url: http://www.${adi.host}/api
   proxy:
     enable: false
     host: 127.0.0.1

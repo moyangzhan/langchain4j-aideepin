@@ -41,10 +41,12 @@ public class RedisKeyConstant {
 
     /**
      * 用户令牌登记册：同一用户多次登录产生的 token 集合（吊销用）
-     * Registry of a user's tokens from multiple logins (for revocation)
      * {0}:用户id
      * 值：令牌集合（SET），写入时须与 USER_TOKEN 快照同步并续期
-     * Value: SET of tokens, written and refreshed together with the USER_TOKEN snapshot
+     * <p>
+     * Revocation index: the set of tokens a user has issued across logins
+     * {0}: user id
+     * Value: SET of tokens; write and refresh the TTL together with the USER_TOKEN snapshot
      */
     public static final String USER_TOKENS = "user:tokens:{0}";
 
@@ -102,11 +104,45 @@ public class RedisKeyConstant {
     public static final String USER_INFO = "user:info:";
 
     /**
-     * 找回密码的请求绑在
+     * 重置密码的请求绑在
      * 参数：随机数
      * 值: 用户id，用于校验后续流程中的重置密码使用
      */
     public static final String FIND_MY_PASSWORD = "user:find:password:{0}";
+
+    /**
+     * 重置密码时生成的新密码明文（重发同内容邮件需要，仅确认前暂存 8 小时，确认后即写入用户表成为长期密码）
+     * 参数：同 FIND_MY_PASSWORD 的随机数
+     * 值: 新密码明文
+     * <p>
+     * Plaintext new password generated for a reset, kept for 8 hours only so a resend shows the same value —
+     * once confirmed it is hashed into the user table and stays valid indefinitely
+     * Parameter: the same random code as FIND_MY_PASSWORD
+     * Value: the new password plaintext
+     */
+    public static final String USER_FIND_PASSWORD_TEMP = "user:find:password:temp:{0}";
+
+    /**
+     * 重置密码发起频率限制
+     * 参数：邮箱
+     * 值: 1 小时内的发起次数
+     * <p>
+     * Rate-limit counter for password reset requests.
+     * Parameter: email.
+     * Value: request count within the past hour
+     */
+    public static final String FIND_MY_PASSWORD_LIMIT = "user:find:password:limit:{0}";
+
+    /**
+     * 同一邮箱最新一次重置的 code（新请求使旧 code 立即失效）
+     * 参数：邮箱
+     * 值: 最新的 code
+     * <p>
+     * Latest reset code per email; a new request invalidates all previous codes
+     * Parameter: email. 
+     * Value: latest code
+     */
+    public static final String FIND_MY_PASSWORD_LATEST = "user:find:password:latest:{0}";
 
     /**
      * qa提问次数（每天）

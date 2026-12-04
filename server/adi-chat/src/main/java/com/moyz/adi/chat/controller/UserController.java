@@ -7,6 +7,7 @@ import com.moyz.adi.common.dto.UserUpdateReq;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.service.UserService;
+import com.moyz.adi.common.util.SpringUtil;
 import com.talanlabs.avatargenerator.Avatar;
 import com.talanlabs.avatargenerator.cat.CatAvatar;
 import io.swagger.v3.oas.annotations.Operation;
@@ -58,9 +59,9 @@ public class UserController {
 
     @Operation(summary = "修改密码 | Change Password")
     @PostMapping("/password/modify")
-    public String modifyPassword(@RequestBody ModifyPasswordReq modifyPasswordReq) {
+    public String modifyPassword(@Validated @RequestBody ModifyPasswordReq modifyPasswordReq) {
         userService.modifyPassword(modifyPasswordReq.getOldPassword(), modifyPasswordReq.getNewPassword());
-        return "Password changed successfully";
+        return SpringUtil.getMessage("AUTH_MODIFY_DONE");
     }
 
     @Operation(summary = "退出 | Logout")

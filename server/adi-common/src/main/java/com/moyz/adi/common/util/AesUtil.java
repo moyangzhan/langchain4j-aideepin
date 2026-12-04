@@ -2,7 +2,6 @@ package com.moyz.adi.common.util;
 
 import com.baomidou.mybatisplus.core.exceptions.MybatisPlusException;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
-import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
@@ -99,6 +98,6 @@ public class AesUtil {
      * @throws NoSuchAlgorithmException
      */
     public static String generateRandomKey() {
-        return IdWorker.get32UUID().substring(0, 16);
+        return UuidUtil.createToken().substring(0, 16);
     }
 }

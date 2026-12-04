@@ -32,7 +32,24 @@ public class AdiMailSender {
         this.send(subject, content, to, null);
     }
 
+    /**
+     * 以 HTML 形式发送邮件，content 必须是 HTML 片段
+     * <p>
+     * Send the mail as HTML; the content must be an HTML fragment
+     */
+    public void sendHtml(String subject, String content, String to) {
+        sendHtml(subject, content, to, null);
+    }
+
     public void send(String subject, String content, String to, String cc) {
+        sendInternal(subject, content, to, cc, false);
+    }
+
+    public void sendHtml(String subject, String content, String to, String cc) {
+        sendInternal(subject, content, to, cc, true);
+    }
+
+    private void sendInternal(String subject, String content, String to, String cc, boolean html) {
         log.info("mail sender:{}", senderMail);
         if (StringUtils.isAnyBlank(senderMail, to)) {
             return;
@@ -44,6 +61,7 @@ public class AdiMailSender {
         customMailInfo.setToMails(to);
         customMailInfo.setSubject(subject);
         customMailInfo.setContent(content);
+        customMailInfo.setHtml(html);
         sendBySender(javaMailSender, customMailInfo);
     }
 
@@ -71,7 +89,7 @@ public class AdiMailSender {
             }
             helper.setTo(customMailInfo.getToMails());
             helper.setSubject(customMailInfo.getSubject());
-            helper.setText(customMailInfo.getContent());
+            helper.setText(customMailInfo.getContent(), customMailInfo.isHtml());
             mailSender.send(message);
         } catch (Exception e) {
             log.error("Exception occurred while sending email", e);
