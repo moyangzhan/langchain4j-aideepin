@@ -40,7 +40,7 @@
         <n-form-item :label="t('common.name')" path="name">
           <n-input :placeholder="t('user.namePlaceholder')" v-model:value="editFormParams.name" />
         </n-form-item>
-        <n-form-item :label="t('user.password')" path="password">
+        <n-form-item v-if="!editFormParams.uuid" :label="t('user.password')" path="password">
           <n-input
             :placeholder="t('user.passwordPlaceholder')"
             v-model:value="editFormParams.password"
@@ -74,6 +74,45 @@
         </n-space>
       </template>
     </n-modal>
+
+    <n-modal
+      v-model:show="showResetModal"
+      :show-icon="false"
+      preset="dialog"
+      :title="t('user.resetPassword')"
+    >
+      <n-form
+        :model="resetForm"
+        :rules="resetRules"
+        ref="resetFormRef"
+        label-placement="left"
+        :label-width="120"
+        class="py-4"
+      >
+        <n-form-item :label="t('user.name')" path="name">
+          <n-input v-model:value="resetForm.name" disabled />
+        </n-form-item>
+        <n-form-item :label="t('user.password')" path="password">
+          <n-input
+            v-model:value="resetForm.password"
+            type="password"
+            :placeholder="t('user.passwordPlaceholder')"
+            show-password-on="click"
+          />
+        </n-form-item>
+        <div class="text-xs text-gray-400 pl-[120px]">
+          {{ t('common.passwordRule') }}
+        </div>
+      </n-form>
+      <template #action>
+        <n-space>
+          <n-button @click="() => (showResetModal = false)">{{ t('common.cancel') }}</n-button>
+          <n-button type="info" :loading="resetBtnLoading" @click="confirmResetForm">{{
+            t('common.confirm')
+          }}</n-button>
+        </n-space>
+      </template>
+    </n-modal>
   </n-card>
 </template>
 
@@ -94,6 +133,18 @@
       required: true,
       trigger: ['blur', 'input'],
       message: () => t('common.name'),
+    },
+    password: {
+      trigger: ['blur', 'input'],
+      validator: (_rule, value: string) => {
+        if (!value || !value.trim())
+          return editFormParams.uuid === '' ? new Error(t('common.passwordRequired')) : true
+        if (value.length < 6)
+          return new Error(t('common.passwordTooShort'))
+        if (value.length > 24)
+          return new Error(t('common.passwordTooLong'))
+        return true
+      },
     },
   }
 
@@ -172,6 +223,29 @@
 
   const showEditModal = ref(false)
   const formBtnLoading = ref(false)
+  const showResetModal = ref(false)
+  const resetBtnLoading = ref(false)
+  const resetFormRef: any = ref(null)
+  const resetForm = reactive({
+    uuid: '',
+    name: '',
+    password: '',
+  })
+  const resetRules: FormRules = {
+    password: {
+      required: true,
+      trigger: ['blur', 'input'],
+      validator: (_rule, value: string) => {
+        if (!value || !value.trim())
+          return new Error(t('common.passwordRequired'))
+        if (value.length < 6)
+          return new Error(t('common.passwordTooShort'))
+        if (value.length > 24)
+          return new Error(t('common.passwordTooLong'))
+        return true
+      },
+    },
+  }
   const editFormParams = reactive({
     label: t('common.create'),
     uuid: '',
@@ -199,6 +273,10 @@
           {
             label: t('common.edit'),
             onClick: handleEdit.bind(null, record),
+          },
+          {
+            label: t('user.resetPassword'),
+            onClick: handleResetPassword.bind(null, record),
           },
           {
             label: t('common.disable'),
@@ -231,6 +309,7 @@
     editFormParams.uuid = ''
     editFormParams.name = ''
     editFormParams.email = ''
+    editFormParams.password = ''
     editFormParams.quotaByTokenDaily = 0
     editFormParams.quotaByTokenMonthly = 0
     editFormParams.quotaByRequestDaily = 0
@@ -259,10 +338,15 @@
     formRef.value.validate(async (errors) => {
       try {
         if (!errors) {
+          let resp: any
           if (editFormParams.uuid === '') {
-            await userApi.addOne(editFormParams)
+            resp = await userApi.addOne(editFormParams)
           } else {
-            await userApi.edit(editFormParams)
+            const { password, ...profile } = editFormParams
+            resp = await userApi.edit(profile)
+          }
+          if (resp && resp.success === false) {
+            return
           }
           window['$message'].success(
             editFormParams.uuid === '' ? t('common.createSuccess') : t('common.editSuccess')
@@ -274,10 +358,37 @@
         } else {
           window['$message'].error(t('common.fillCompleteInfo'))
         }
-      } catch (error) {
-        window['$message'].error(t('common.operationFailed'))
+      } catch (error: any) {
+        window['$message'].error(error?.message ?? t('common.operationFailed'))
       } finally {
         formBtnLoading.value = false
+      }
+    })
+  }
+
+  function handleResetPassword(record: Recordable) {
+    showResetModal.value = true
+    resetForm.uuid = record.uuid
+    resetForm.name = record.name
+    resetForm.password = ''
+  }
+
+  function confirmResetForm() {
+    resetBtnLoading.value = true
+    resetFormRef.value?.validate(async (errors) => {
+      try {
+        if (!errors) {
+          await userApi.edit({ uuid: resetForm.uuid, password: resetForm.password })
+          window['$message'].success(t('user.resetPasswordSuccess'))
+          showResetModal.value = false
+          reloadTable()
+        } else {
+          window['$message'].error(t('common.fillCompleteInfo'))
+        }
+      } catch (error: any) {
+        window['$message'].error(error?.message ?? t('common.operationFailed'))
+      } finally {
+        resetBtnLoading.value = false
       }
     })
   }
@@ -285,6 +396,7 @@
   function handleEdit(record: Recordable) {
     showEditModal.value = true
     Object.assign(editFormParams, record)
+    editFormParams.password = ''
     editFormParams.label = t('common.edit')
   }
 

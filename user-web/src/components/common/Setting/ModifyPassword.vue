@@ -17,12 +17,28 @@ const confirmPasswordStatus = computed(() => {
   return newPassword.value !== confirmNewPassword.value ? 'error' : 'success'
 })
 
+const passwordHint = computed(() => {
+  const pwd = newPassword.value
+  if (!pwd)
+    return ''
+  if (pwd.length < 6)
+    return t('common.passwordTooShort')
+  if (pwd.length > 24)
+    return t('common.passwordTooLong')
+  return ''
+})
+
 async function handleModifyPassword() {
   const newPwd = newPassword.value.trim()
   const confirmNewPwd = confirmNewPassword.value.trim()
 
   if (!newPassword.value || !confirmNewPwd || newPwd !== confirmNewPwd) {
     ms.error(t('common.passwordNotMatch'))
+    return
+  }
+
+  if (passwordHint.value) {
+    ms.error(passwordHint.value)
     return
   }
 
@@ -51,10 +67,18 @@ async function handleModifyPassword() {
       </div>
       <div class="flex items-center space-x-4">
         <span class="flex-shrink-0 w-[100px]">{{ t('common.newPassword') }}</span>
-        <NInput
-          v-model:value="newPassword" type="password" :placeholder="t('common.newPassword')" show-password-on="click"
-          :status="confirmPasswordStatus"
-        />
+        <div class="flex-1 space-y-1">
+          <NInput
+            v-model:value="newPassword" type="password" :placeholder="t('common.newPassword')" show-password-on="click"
+            :status="passwordHint ? 'error' : confirmPasswordStatus"
+          />
+          <div v-if="passwordHint" class="text-xs text-red-500">
+            {{ passwordHint }}
+          </div>
+          <div v-else class="text-xs text-gray-400">
+            {{ t('common.passwordRule') }}
+          </div>
+        </div>
       </div>
       <div class="flex items-center space-x-4">
         <span class="flex-shrink-0 w-[100px]">{{ t('common.newPasswordRepeat') }}</span>

@@ -30,6 +30,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/user/Active.vue'),
   },
   {
+    path: '/password-reset',
+    name: 'PasswordReset',
+    component: () => import('@/views/user/PasswordReset.vue'),
+  },
+  {
     path: '/draw',
     name: 'Draw',
     component: () => import('@/views/draw/index.vue'),

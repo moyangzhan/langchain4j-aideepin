@@ -215,9 +215,15 @@ function userEdit<T>(config: User.Config) {
   })
 }
 
-function passwordReset<T>() {
+function passwordReset<T>(code: string) {
   return post<T>({
-    url: '/auth/password/reset',
+    url: `/auth/password/reset?code=${encodeURIComponent(code)}`,
+  })
+}
+
+function passwordResetPreview<T>(code: string) {
+  return get<T>({
+    url: `/auth/password/reset/preview?code=${encodeURIComponent(code)}`,
   })
 }
 
@@ -915,13 +921,28 @@ function extApiKeyUserReveal<T = any>(type: string) {
   return post<T>({ url: `/external-api-key/user/${type}/reveal` })
 }
 
+function userActive<T>(code: string) {
+  return post<T>({
+    url: `/auth/active?code=${encodeURIComponent(code)}`,
+  })
+}
+
+function userActivePreview<T>(code: string) {
+  return get<T>({
+    url: `/auth/active/preview?code=${encodeURIComponent(code)}`,
+  })
+}
+
 export default {
   getSysConfig,
   login,
   register,
   logout,
   passwordReset,
+  passwordResetPreview,
   passwordFind,
+  userActive,
+  userActivePreview,
   modifyPassword,
   fetchUserConfig,
   userEdit,

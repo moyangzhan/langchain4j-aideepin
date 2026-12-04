@@ -46,6 +46,29 @@ const registerReturnMsg = ref<string>('')
 
 const resetPasswordReturnMsg = ref<string>('')
 
+/**
+ * 刷新登录验证码：换新 captchaId 并清空已输入的旧验证码
+ * Refresh the login captcha: rotate the captchaId and clear the previously typed code
+ */
+function refreshLoginCaptcha() {
+  loginCaptchaId.value = uuidv4().replace(/-/g, '')
+  loginCaptchaCode.value = ''
+  captchaTimestamp.value = new Date().getTime()
+}
+
+/**
+ * 刷新注册验证码：换新 captchaId 并清空已输入的旧验证码。
+ * 后端校验通过后会立即删除该验证码，失败后必须换 id，否则新图覆盖同一 key、旧输入还会被当成有效值。
+ * Refresh the registration captcha: rotate the captchaId and clear the typed code.
+ * The backend deletes the captcha once it validates, so a failed attempt must use a fresh id — otherwise the
+ * new image overwrites the same key while the stale input still looks valid.
+ */
+function refreshRegisterCaptcha() {
+  registerCaptchaId.value = uuidv4().replace(/-/g, '')
+  registerCaptchaCode.value = ''
+  captchaTimestamp.value = new Date().getTime()
+}
+
 const show = computed({
   get: () => props.visible,
   set: (visible: boolean) => emit('update:visible', visible),
@@ -70,6 +93,17 @@ const confirmPasswordStatus = computed(() => {
   if (!password.value || !confirmPassword.value)
     return undefined
   return password.value !== confirmPassword.value ? 'error' : 'success'
+})
+
+const passwordHint = computed(() => {
+  const pwd = password.value.trim()
+  if (!pwd)
+    return ''
+  if (pwd.length < 6)
+    return t('common.passwordTooShort')
+  if (pwd.length > 24)
+    return t('common.passwordTooLong')
+  return ''
 })
 
 async function handleLogin() {
@@ -115,6 +149,11 @@ async function handleRegister() {
     return
   }
 
+  if (passwordHint.value) {
+    ms.error(passwordHint.value)
+    return
+  }
+
   try {
     loading.value = true
     const result = await api.register(mail, pwd, registerCaptchaId.value, registerCaptchaCode.value)
@@ -124,6 +163,9 @@ async function handleRegister() {
   } catch (error: any) {
     ms.error(error.message ?? 'error')
     registerReturnMsg.value = error.message ?? 'error'
+    // 注册失败时后端已消费掉本次验证码，必须换一张，否则用户看着旧图却永远验证不通过
+    // A failed registration consumed the captcha server-side, so rotate it — otherwise the stale image can never pass
+    refreshRegisterCaptcha()
   } finally {
     loading.value = false
   }
@@ -173,9 +215,9 @@ async function handleForgotPassword() {
                   :placeholder="t('common.captcha')"
                 />
                 <NImage
-                  v-if="loginCaptchaId"
+                  v-if="loginCaptchaId" preview-disabled
                   :src="`/api/auth/login/captcha?captchaId=${loginCaptchaId}&t_${captchaTimestamp}`"
-                  @click="captchaTimestamp = new Date().getTime()"
+                  @click="refreshLoginCaptcha"
                 />
               </NSpace>
               <NSpace justify="space-between">
@@ -194,8 +236,14 @@ async function handleForgotPassword() {
               <NInput v-model:value="email" type="text" size="large" :placeholder="t('common.email')" />
               <NInput
                 v-model:value="password" type="password" size="large" show-password-on="click"
-                :placeholder="t('common.password')"
+                :placeholder="t('common.password')" :status="passwordHint ? 'error' : undefined"
               />
+              <div v-if="passwordHint" class="text-xs text-red-500">
+                {{ passwordHint }}
+              </div>
+              <div v-else class="text-xs text-gray-400">
+                {{ t('common.passwordRule') }}
+              </div>
               <NInput
                 v-model:value="confirmPassword" type="password" size="large" show-password-on="click"
                 :placeholder="t('common.confirmPassword')" :status="confirmPasswordStatus"
@@ -206,9 +254,9 @@ async function handleForgotPassword() {
                   style="flex:1;height:40px;" :placeholder="t('common.captcha')"
                 />
                 <NImage
-                  v-if="registerCaptchaId" object-fit="fill"
+                  v-if="registerCaptchaId" object-fit="fill" preview-disabled
                   :src="`/api/auth/register/captcha?captchaId=${registerCaptchaId}&_t=${captchaTimestamp}`"
-                  @click="captchaTimestamp = new Date().getTime()"
+                  @click="refreshRegisterCaptcha"
                 />
               </NSpace>
               <NSpace v-if="registerReturnMsg">

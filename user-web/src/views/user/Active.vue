@@ -1,44 +1,168 @@
 <script setup lang='ts'>
-import { onMounted, ref } from 'vue'
-import { NResult, NSpace } from 'naive-ui'
+import { onActivated, onBeforeUnmount, onMounted, ref } from 'vue'
+import { NButton, NIcon, NTag } from 'naive-ui'
+import { AlertCircleOutline, CheckmarkCircleOutline, InformationCircleOutline } from '@vicons/ionicons5'
 import { useRoute, useRouter } from 'vue-router'
+import api from '@/api'
+import { t } from '@/locales'
 
 const router = useRouter()
 const route = useRoute()
-const activeUserSuccess = ref<boolean>(true)
-const activeUserMsg = ref<string>('')
+const activeMsg = ref<string>('')
 const countdown = ref<number>(5)
+const pendingCode = ref<string>('')
+const accountLabel = ref<string>('')
+const activating = ref<boolean>(false)
+const loadingPreview = ref<boolean>(false)
+const previewFailed = ref<boolean>(false)
+const done = ref<boolean>(false)
+let intervalId: ReturnType<typeof setInterval> | undefined
 
-const active = route.query.active as string
-if (active === 'success') {
-  activeUserSuccess.value = true
-  activeUserMsg.value = route.query.msg as string
-} else if (active === 'fail') {
-  activeUserSuccess.value = false
-  const failMsg = route.query.msg as string
-  if (failMsg)
-    activeUserMsg.value = failMsg
-  else
-    activeUserMsg.value = '失败，将重新操作'
-}
-const intervalId = setInterval(() => {
-  if (countdown.value < 1) {
+// 与 naive-ui 默认主题一致的状态色
+// Status colours matching the naive-ui default theme
+const INFO_COLOR = '#2080f0'
+const ERROR_COLOR = '#d03050'
+const SUCCESS_COLOR = '#18a058'
+
+const rawCode = route.query.code
+const code = Array.isArray(rawCode) ? rawCode[0] : rawCode
+if (code)
+  pendingCode.value = code
+
+function stopCountdown() {
+  if (intervalId) {
     clearInterval(intervalId)
-    router.push('/')
-  } else {
-    countdown.value--
+    intervalId = undefined
   }
-}, 1000)
-onMounted(() => {
-  console.log('user Active onMounted')
+}
+
+function startCountdown() {
+  if (intervalId)
+    return
+  intervalId = setInterval(() => {
+    if (countdown.value <= 1) {
+      stopCountdown()
+      router.push('/')
+    } else {
+      countdown.value--
+    }
+  }, 1000)
+}
+
+// 路由被 KeepAlive 缓存时不会触发 unmount，必须同时处理 deactivated
+// A KeepAlive-cached route never unmounts, so deactivation must stop the interval too
+onBeforeUnmount(stopCountdown)
+
+// 缓存实例重新激活时重新计时，避免展示不会再跳转的冻结结果
+// Restart the countdown on re-activation so the cached success page is not frozen
+onActivated(() => {
+  if (done.value) {
+    stopCountdown()
+    countdown.value = 5
+    startCountdown()
+  }
 })
+
+async function loadPreview() {
+  if (!pendingCode.value || loadingPreview.value)
+    return
+  loadingPreview.value = true
+  previewFailed.value = false
+  try {
+    const result = await api.userActivePreview<{ name?: string, email?: string }>(pendingCode.value)
+    const name = result.data?.name || ''
+    const email = result.data?.email || ''
+    accountLabel.value = name && email ? `${name}（${email}）` : (email || name)
+  } catch {
+    // code 不存在、账号已删或已冻结：直接以错误态展示，不再给「激活」按钮。
+    // 不展示后端兜底文案（如「全局异常」），页面文案由前端 locale 决定。
+    // Unknown code, missing account or frozen account: show an error state instead of an activate button.
+    // Backend fallback text (e.g. a generic exception message) is not displayed; the copy comes from the frontend locale.
+    previewFailed.value = true
+  } finally {
+    loadingPreview.value = false
+  }
+}
+
+onMounted(loadPreview)
+
+async function confirmActivate() {
+  if (!pendingCode.value || activating.value)
+    return
+  activating.value = true
+  try {
+    await api.userActive(pendingCode.value)
+    done.value = true
+    activeMsg.value = t('common.activeSuccessLogin')
+    pendingCode.value = ''
+    startCountdown()
+  } catch (error: any) {
+    activeMsg.value = error?.message || t('common.activeFailFallback')
+  } finally {
+    activating.value = false
+  }
+}
 </script>
 
 <template>
-  <NSpace justify="center" class="h-full items-center">
-    <NResult
-      class="m-0 p-0" :status="activeUserSuccess ? 'success' : 'error'"
-      :title="activeUserSuccess ? '成功' : '失败'" :description="`${activeUserMsg}，倒计时：${countdown}秒`"
-    />
-  </NSpace>
+  <div class="flex h-full items-center justify-center p-6">
+    <div class="flex w-full max-w-md flex-col gap-6">
+      <div v-if="done">
+        <div class="flex items-start gap-2">
+          <NIcon :component="CheckmarkCircleOutline" :color="SUCCESS_COLOR" size="22" class="mt-1 shrink-0" />
+          <h1 class="text-2xl font-semibold leading-8">
+            {{ t('common.activeDoneTitle') }}
+          </h1>
+        </div>
+        <p class="mt-3 text-sm leading-6 text-gray-500 dark:text-gray-400">
+          {{ t('common.activeCountdownDesc', { msg: activeMsg, seconds: countdown }) }}
+        </p>
+      </div>
+
+      <div v-else-if="loadingPreview">
+        <div class="flex items-start gap-2">
+          <NIcon :component="InformationCircleOutline" :color="INFO_COLOR" size="22" class="mt-1 shrink-0" />
+          <h1 class="text-2xl font-semibold leading-8">
+            {{ t('common.activePendingTitle') }}
+          </h1>
+        </div>
+        <p class="mt-3 text-sm leading-6 text-gray-500 dark:text-gray-400">
+          {{ t('common.activeLoading') }}
+        </p>
+      </div>
+
+      <div v-else-if="previewFailed || !pendingCode">
+        <div class="flex items-start gap-2">
+          <NIcon :component="AlertCircleOutline" :color="ERROR_COLOR" size="22" class="mt-1 shrink-0" />
+          <h1 class="text-2xl font-semibold leading-8">
+            {{ t('common.activeInvalidTitle') }}
+          </h1>
+        </div>
+        <p class="mt-3 text-sm leading-6 text-gray-500 dark:text-gray-400">
+          {{ t('common.activeInvalidDesc') }}
+        </p>
+        <NButton type="primary" size="large" block class="mt-8" @click="router.push('/')">
+          {{ t('common.activeBackHome') }}
+        </NButton>
+      </div>
+
+      <div v-else>
+        <div class="flex items-start gap-2">
+          <NIcon :component="InformationCircleOutline" :color="INFO_COLOR" size="22" class="mt-1 shrink-0" />
+          <h1 class="text-2xl font-semibold leading-8">
+            {{ t('common.activePendingTitle') }}
+          </h1>
+        </div>
+        <p class="mt-3 text-sm leading-6 text-gray-500 dark:text-gray-400">
+          {{ t('common.activePendingDesc', { account: accountLabel }) }}
+        </p>
+        <NTag v-if="activeMsg" type="error" class="mt-4" :bordered="false">
+          {{ activeMsg }}
+        </NTag>
+        <NButton type="primary" size="large" block class="mt-10" :loading="activating" @click="confirmActivate">
+          {{ t('common.activeConfirm') }}
+        </NButton>
+      </div>
+    </div>
+  </div>
 </template>
