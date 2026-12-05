@@ -26,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * 注册入口的参数校验：空邮箱、空密码在注解层被拦（A0002），service 不执行
+ * <p>
  * Registration rejects a blank email or password at the annotation layer with A0002; the service is never invoked
  */
 class AuthControllerValidationTest {
@@ -69,15 +70,18 @@ class AuthControllerValidationTest {
 
     /**
      * 验证码位数必须与生成端一致：HappyCaptcha 默认 5 位，曾经导致 4 位校验永远不通过。
+     * <p>
      * The captcha length must match the generator: HappyCaptcha defaults to 5, which once made the 4-char rule reject every real captcha.
      */
     @Test
     void captchaCodeOfTheConfiguredLengthPassesValidation() throws Exception {
         String code = "A".repeat(AdiConstant.AUTH_CAPTCHA_LENGTH);
+        when(userService.register(any(), any(), any(), any())).thenReturn("AUTH_REGISTER_EMAIL_SENT");
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"u1@example.com\",\"password\":\"secret1\",\"captchaId\":\"" + CAPTCHA_ID + "\",\"captchaCode\":\"" + code + "\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("AUTH_REGISTER_EMAIL_SENT")));
         verify(userService).register("u1@example.com", "secret1", CAPTCHA_ID, code);
     }
 

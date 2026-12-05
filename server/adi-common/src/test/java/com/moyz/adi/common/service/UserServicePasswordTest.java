@@ -59,6 +59,7 @@ import static org.mindrot.jbcrypt.BCrypt.hashpw;
 
 /**
  * 重置密码（方案 B：随机新密码，同一邮箱待处理期间固定复用；邮件链接指向前端确认页）与激活解冻守卫
+ * <p>
  * Password reset (random new password, fixed while pending for the same email; the mail link points to the frontend confirmation page) and the activation freeze guard
  */
 class UserServicePasswordTest {
@@ -81,6 +82,11 @@ class UserServicePasswordTest {
     private final AtomicReference<String> mailedTemp = new AtomicReference<>();
     private final Map<String, String> redisStore = new HashMap<>();
 
+    /**
+     * 桩掉的 Redis 只有简易语义：set 写入、get 读取、delete 删除，供各用例断言真实键值
+     * <p>
+     * The stubbed Redis keeps only minimal semantics — set stores, get reads, delete removes — so cases can assert on real key values
+     */
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
@@ -109,11 +115,12 @@ class UserServicePasswordTest {
             String key = invocation.getArgument(0);
             if ("mail.resetPasswordBody".equals(key))
                 return "temp={0} hours={1} link={2}";
+            if ("mail.welcomeBody".equals(key))
+                return "link={1}";
             return key;
         });
         ReflectionTestUtils.setField(SpringUtil.class, "applicationContext", applicationContext);
 
-        // 简易 Redis 语义：set 写入、get 读取、delete 删除，供各用例断言真实键值
         when(values.get(anyString())).thenAnswer(invocation -> redisStore.get(invocation.getArgument(0)));
         doAnswer(invocation -> {
             String key = invocation.getArgument(0);
@@ -142,6 +149,11 @@ class UserServicePasswordTest {
         ReflectionTestUtils.setField(SpringUtil.class, "applicationContext", null);
     }
 
+    /**
+     * 发起后生成随机新密码入库并发信；生成的密码必须满足密码规则（6~24 个字符），生成器变化时在此暴露
+     * <p>
+     * A request generates a random new password, stores it and mails it; the generated password must satisfy the password policy (6–24 characters), so a generator change surfaces here
+     */
     @Test
     void forgotPasswordStoresAndMailsRandomTempPassword() {
         stubAccount(user(1L, UserStatusEnum.NORMAL));
@@ -153,7 +165,6 @@ class UserServicePasswordTest {
         String code = extractCode(mailedBody.get());
         assertEquals(16, temp.length());
         assertEquals(temp, mailedTemp.get());
-        // 生成的临时密码必须符合项目密码规则（6~24 个字符），生成器变化时在此暴露
         assertDoesNotThrow(() -> userService.assertPasswordPolicy(temp));
         assertEquals("1", redisStore.get(FIND_KEY_PREFIX + code));
         assertEquals(temp, redisStore.get(TEMP_KEY_PREFIX + code));
@@ -187,19 +198,19 @@ class UserServicePasswordTest {
         assertEquals(firstTemp, redisStore.get(TEMP_KEY_PREFIX + firstCode));
     }
 
+    /**
+     * 账号被软删后重新注册会换 id，而 latest 键仍指向旧 id 的 code，此时必须生成新 code 而不是复用——
+     * 复用会发出指向已删账号的链接，确认时必然报「重置码已过期或不存在」
+     * <p>
+     * Re-registering a soft-deleted account yields a new id while the latest key still points at the old id's code; a fresh code must be issued instead of reusing it
+     */
     @Test
     void stalePendingCodeOfADifferentAccountIsNotReused() {
-        // 账号被软删后重新注册会换 id，而 latest 键仍指向旧 id 的 code：
-        // 复用会发出指向已删账号的链接，确认时必然报「重置码已过期或不存在」
-        // Re-registering a soft-deleted account yields a new id while `latest` still points at the old
-        // id's code; reusing it mails a link that always fails on confirmation
         stubAccount(user(1L, UserStatusEnum.NORMAL));
         captureMailAndTempEntries();
         userService.forgotPassword(EMAIL);
         String staleCode = extractCode(mailedBody.get());
 
-        // 同一个邮箱换成了新账号（旧账号已软删）
-        // The same email now belongs to a new account (the old one was soft-deleted)
         stubAccount(user(99L, UserStatusEnum.NORMAL));
         userService.forgotPassword(EMAIL);
         String freshCode = extractCode(mailedBody.get());
@@ -251,6 +262,11 @@ class UserServicePasswordTest {
         verify(userMapper, never()).updateById(any(User.class));
     }
 
+    /**
+     * 预览返回账号且不得消费 code：两个键仍在，后续确认仍可用
+     * <p>
+     * The preview returns the account and never consumes the code: both keys survive and the confirmation still works
+     */
     @Test
     void previewReturnsTheAccountAndLeavesTheCodeUsable() {
         stubAccount(user(1L, UserStatusEnum.NORMAL));
@@ -261,7 +277,6 @@ class UserServicePasswordTest {
         PasswordResetPreviewResp preview = userService.previewReset(code);
 
         assertEquals(EMAIL, preview.getEmail());
-        // 预览不得消费 code：两个键仍在，后续确认仍可用
         assertTrue(redisStore.containsKey(FIND_KEY_PREFIX + code));
         assertTrue(redisStore.containsKey(TEMP_KEY_PREFIX + code));
         verify(userMapper, never()).updateById(any(User.class));
@@ -410,6 +425,63 @@ class UserServicePasswordTest {
         verify(mailSender, never()).send(anyString(), anyString(), anyString());
         verify(mailSender, never()).sendHtml(anyString(), anyString(), anyString());
         verify(userMapper, never()).insert(any(User.class));
+    }
+
+    /**
+     * 已注册未激活的账号再次注册：只重发激活邮件，本次输入的新密码不落库，账号保留首次设置的密码，返回重发提示 key
+     * <p>
+     * Re-registering an unactivated account only re-sends the activation email: the newly typed password is never persisted and the account keeps the first password, and the resend notice key is returned
+     */
+    @Test
+    void reRegisterOfUnactivatedAccountKeepsTheFirstPasswordAndReturnsResendNotice() {
+        redisStore.put("auth:register:captcha:captcha-1", "1234");
+        User pending = user(1L, UserStatusEnum.WAIT_CONFIRM);
+        stubAccount(pending);
+        captureMailAndTempEntries();
+
+        String key = userService.register(EMAIL, "new-pass", "captcha-1", "1234");
+
+        assertEquals("AUTH_REGISTER_ALREADY_EXISTS_RESENT", key);
+        verify(mailSender).sendHtml(eq("mail.welcomeSubject"), anyString(), eq(EMAIL));
+        verify(userMapper, never()).insert(any(User.class));
+        verify(userMapper, never()).updateById(any(User.class));
+        assertTrue(checkpw("old-pass", pending.getPassword()), pending.getPassword());
+    }
+
+    /**
+     * 全新注册：激活邮件带指向前端激活页的链接，创建 WAIT_CONFIRM 用户（密码以 hash 入库）并建默认角色，返回已发送提示 key
+     * <p>
+     * A fresh registration mails an activation link pointing at the frontend activation page, creates a WAIT_CONFIRM user (password hashed) plus the default character, and returns the email-sent notice key
+     */
+    @Test
+    void freshRegistrationMailsActivationLinkAndReturnsEmailSentNotice() {
+        redisStore.put("auth:register:captcha:captcha-1", "1234");
+        when(userMapper.selectList(any())).thenReturn(List.of());
+        when(userMapper.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            User created = invocation.getArgument(0);
+            created.setId(100L);
+            return 1;
+        }).when(userMapper).insert(any(User.class));
+        captureMailAndTempEntries();
+        CharacterService characterService = mock(CharacterService.class);
+        ReflectionTestUtils.setField(userService, "characterService", characterService);
+
+        String key = userService.register(EMAIL, "secret1", "captcha-1", "1234");
+
+        assertEquals("AUTH_REGISTER_EMAIL_SENT", key);
+        verify(mailSender).sendHtml(eq("mail.welcomeSubject"), anyString(), eq(EMAIL));
+        ArgumentCaptor<User> inserted = ArgumentCaptor.forClass(User.class);
+        verify(userMapper).insert(inserted.capture());
+        assertEquals(UserStatusEnum.WAIT_CONFIRM, inserted.getValue().getUserStatus());
+        assertTrue(checkpw("secret1", inserted.getValue().getPassword()), inserted.getValue().getPassword());
+        verify(characterService).createDefault(100L);
+        String code = redisStore.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith("auth:activeCode:"))
+                .filter(entry -> entry.getValue().equals(EMAIL))
+                .map(entry -> entry.getKey().substring("auth:activeCode:".length()))
+                .findFirst().orElseThrow();
+        assertTrue(mailedBody.get().contains("http://frontend.local/#/active?code=" + code), mailedBody.get());
     }
 
     @Test

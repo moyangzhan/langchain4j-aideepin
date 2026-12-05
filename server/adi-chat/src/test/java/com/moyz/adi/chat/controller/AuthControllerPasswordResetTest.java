@@ -107,7 +107,8 @@ class AuthControllerPasswordResetTest {
     }
 
     @Test
-    void previewReturnsTheAccountWithoutConsumingTheCode() throws Exception {        PasswordResetPreviewResp preview = new PasswordResetPreviewResp();
+    void previewReturnsTheAccountWithoutConsumingTheCode() throws Exception {
+        PasswordResetPreviewResp preview = new PasswordResetPreviewResp();
         preview.setName("Alice");
         preview.setEmail("alice@example.com");
         when(userService.previewReset(CODE)).thenReturn(preview);

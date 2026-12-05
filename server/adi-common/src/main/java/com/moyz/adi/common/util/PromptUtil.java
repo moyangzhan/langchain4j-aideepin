@@ -1,22 +1,10 @@
 package com.moyz.adi.common.util;
 
 import com.moyz.adi.common.exception.BaseException;
-import dev.langchain4j.data.image.Image;
-import dev.langchain4j.data.message.Content;
-import dev.langchain4j.data.message.ImageContent;
-import dev.langchain4j.data.message.TextContent;
-import dev.langchain4j.model.input.Prompt;
 import org.apache.commons.lang3.StringUtils;
 
-import java.lang.reflect.Method;
-import java.lang.reflect.Parameter;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static com.moyz.adi.common.cosntant.AdiConstant.*;
 import static com.moyz.adi.common.enums.ErrorEnum.A_USER_QUESTION_NOT_FOUND;

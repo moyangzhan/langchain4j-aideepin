@@ -89,9 +89,13 @@ public class UserService extends ServiceImpl<UserMapper, User> {
     }
 
     /**
-     * 发起重置密码。重复发起复用同一新密码与链接；1 小时内最多 3 次
+     * 发起重置密码：生成随机新密码并邮件告知，用户在前端确认页点击后才生效；1 小时内同一邮箱最多 3 次。重复发起时：
+     * 1. 复用同一邮箱当前的待确认 code 与新密码，但 code 必须仍归属该账号（软删后重新注册会换 id，旧 code 不复用）；
+     * 2. 三个 Redis 键同步续到同一有效期，保证邮件声称的 8 小时真实有效。
      * <p>
-     * Initiate password reset. Repeated requests reuse the same new password and link; max 3 per email per hour
+     * Initiate password reset: a random new password is generated and emailed, taking effect only after the user confirms on the frontend page; max 3 requests per email per hour. On repeat requests:
+     * 1. The pending code and password are reused, but only if the code still belongs to this account
+     * 2. All three Redis keys renew together so the 8-hour validity stated in the mail stays true.
      *
      * @param email 注册邮箱|the registered email
      */
@@ -115,15 +119,11 @@ public class UserService extends ServiceImpl<UserMapper, User> {
                 : null;
         String code;
         String tempPassword;
-        // 仅复用属于当前用户的待处理 code：软删后重新注册会换 id，复用旧 code 会发出无效链接
-        // Reuse only a pending code owned by this user: a re-registered account has a new id
         boolean reusable = StringUtils.isNoneBlank(pendingCode, pendingTemp, pendingUserId)
                 && pendingUserId.equals(user.getId().toString());
         if (reusable) {
             code = pendingCode;
             tempPassword = pendingTemp;
-            // 重发即续期：邮件正文总是声称 8 小时，三个键必须同步续到同一有效期
-            // Resending renews all three keys together, so the 8-hour claim in the mail stays true
             String key = MessageFormat.format(FIND_MY_PASSWORD, code);
             String tempKey = MessageFormat.format(USER_FIND_PASSWORD_TEMP, code);
             stringRedisTemplate.opsForValue().set(key, pendingUserId, AdiConstant.AUTH_ACTIVE_CODE_EXPIRE, TimeUnit.HOURS);
@@ -145,15 +145,17 @@ public class UserService extends ServiceImpl<UserMapper, User> {
     }
 
     /**
-     * 注册|Register
+     * 注册，返回结果提示的消息 key：全新注册与重发激活邮件返回不同 key
+     * <p>
+     * Register and return the message key of the result notice: a fresh registration and a re-sent activation email yield different keys
      *
      * @param email     邮箱|email
      * @param password  密码|password
      * @param captchaId 验证码ID|captcha ID
      * @param captcha   验证码|captcha
+     * @return 消息 key|message key
      */
-    public void register(String email, String password, String captchaId, String captcha) {
-        //验证码
+    public String register(String email, String password, String captchaId, String captcha) {
         String captchaIdKey = MessageFormat.format(AUTH_REGISTER_CAPTCHA_ID, captchaId);
         String captchaInCache = stringRedisTemplate.opsForValue().get(captchaIdKey);
         if (StringUtils.isBlank(captchaInCache) || !captchaInCache.equalsIgnoreCase(captcha)) {
@@ -162,23 +164,19 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         stringRedisTemplate.delete(captchaIdKey);
         assertPasswordPolicy(password);
 
-        User user = ChainWrappers.lambdaQueryChain(baseMapper).eq(User::getIsDeleted, false).eq(User::getEmail, email).one();
+        User user = ChainWrappers.lambdaQueryChain(baseMapper).eq(User::getEmail, email).eq(User::getIsDeleted, false).one();
         if (null != user && user.getUserStatus() == UserStatusEnum.NORMAL) {
             throw new BaseException(A_USER_EXIST);
         }
         if (null != user) {
             sendActiveEmail(email);
-            return;
+            return "AUTH_REGISTER_ALREADY_EXISTS_RESENT";
         }
 
-//Send activation link
-        //发送激活链接
         sendActiveEmail(email);
 
         String hashed = BCrypt.hashpw(password, BCrypt.gensalt());
 
-//Create user
-        //创建用户
         User newOne = new User();
         newOne.setName(StringUtils.substringBefore(email, "@"));
         newOne.setUuid(UuidUtil.createShort());
@@ -187,8 +185,8 @@ public class UserService extends ServiceImpl<UserMapper, User> {
         newOne.setUserStatus(UserStatusEnum.WAIT_CONFIRM);
         baseMapper.insert(newOne);
 
-        //Create default character
         characterService.createDefault(newOne.getId());
+        return "AUTH_REGISTER_EMAIL_SENT";
     }
 
     /**

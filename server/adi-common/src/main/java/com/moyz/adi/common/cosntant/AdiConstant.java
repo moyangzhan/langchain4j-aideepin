@@ -45,6 +45,8 @@ public class AdiConstant {
 
     /**
      * 同一邮箱 1 小时内允许发起重置密码的次数
+     * <p>
+     * Max password reset requests allowed per email within one hour
      */
     public static final int FORGOT_PASSWORD_MAX_PER_HOUR = 3;
 

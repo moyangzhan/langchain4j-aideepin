@@ -26,10 +26,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * 登录不泄露密码规则：空密码被注解拦截；太短或太长的错误密码只回「账号或密码错误」，响应中不含任何长度相关文案。
- * 钉住第五节第 2 件的约定，防止有人给登录顺手加长度校验。
  * <p>
  * Login must not leak the password policy: a blank password is rejected by the annotation layer, while wrong passwords of any length only ever receive A_LOGIN_ERROR — never length wording.
- * Guards the section-5 agreement so login never gains length checks.
  */
 class AuthControllerLoginTest {
 

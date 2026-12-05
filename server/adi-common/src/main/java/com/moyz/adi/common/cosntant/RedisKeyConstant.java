@@ -104,9 +104,13 @@ public class RedisKeyConstant {
     public static final String USER_INFO = "user:info:";
 
     /**
-     * 重置密码的请求绑在
+     * 重置密码请求的确认码
      * 参数：随机数
-     * 值: 用户id，用于校验后续流程中的重置密码使用
+     * 值: 用户id，确认重置时据此定位账号
+     * <p>
+     * Confirmation code of a password reset request
+     * Parameter: the random code
+     * Value: the user id used to locate the account when the reset is confirmed
      */
     public static final String FIND_MY_PASSWORD = "user:find:password:{0}";
 
@@ -139,7 +143,7 @@ public class RedisKeyConstant {
      * 值: 最新的 code
      * <p>
      * Latest reset code per email; a new request invalidates all previous codes
-     * Parameter: email. 
+     * Parameter: email
      * Value: latest code
      */
     public static final String FIND_MY_PASSWORD_LATEST = "user:find:password:latest:{0}";

@@ -49,17 +49,19 @@ public class AuthController {
     @Operation(summary = "注册 | Register")
     @PostMapping(value = "/register", produces = MediaType.TEXT_PLAIN_VALUE)
     public String register(@Validated @RequestBody RegisterReq registerReq) {
-        userService.register(registerReq.getEmail(), registerReq.getPassword(), registerReq.getCaptchaId(), registerReq.getCaptchaCode());
-        return SpringUtil.getMessage("AUTH_REGISTER_EMAIL_SENT");
+        return SpringUtil.getMessage(userService.register(registerReq.getEmail(), registerReq.getPassword(), registerReq.getCaptchaId(), registerReq.getCaptchaCode()));
     }
 
+    /**
+     * 图形验证码位数必须显式指定：HappyCaptcha 默认 5 位，与 RegisterReq 固定的 4 位校验对不上会永远失败
+     * <p>
+     * The captcha length must be set explicitly: HappyCaptcha defaults to 5, which would never match the 4-character check in RegisterReq
+     */
     @Operation(summary = "注册的验证码 | Registration Captcha")
     @GetMapping("/register/captcha")
     public void registerCaptcha(@Parameter(description = "验证码ID | Captcha ID") @RequestParam @Length(min = 32) String captchaId,
                                 HttpServletRequest request,
                                 HttpServletResponse response) {
-        // HappyCaptcha 默认生成 5 位；RegisterReq.captchaCode 固定 4 位，必须显式指定长度否则永远校验失败
-        // HappyCaptcha defaults to 5 characters while RegisterReq.captchaCode requires exactly 4 — set it explicitly or nothing ever validates
         HappyCaptcha happyCaptcha = HappyCaptcha.require(request, response)
                 .type(CaptchaType.WORD_NUMBER_UPPER).length(AdiConstant.AUTH_CAPTCHA_LENGTH).build().finish();
         String captchaCode = happyCaptcha.getCode();
@@ -123,11 +125,14 @@ public class AuthController {
         return loginResp;
     }
 
+    /**
+     * 登录验证码与注册验证码保持一致：显式 4 位，不用 HappyCaptcha 的默认 5 位
+     * <p>
+     * The login captcha matches the registration captcha: 4 characters explicitly, not HappyCaptcha's default of 5
+     */
     @Operation(summary = "获取登录验证码 | Get Login Captcha")
     @GetMapping("/login/captcha")
     public void captcha(@RequestParam @Length(min = 32) String captchaId, HttpServletRequest request, HttpServletResponse response) {
-        // 与注册验证码保持一致：显式 4 位（HappyCaptcha 默认 5 位）
-        // Same as the registration captcha: 4 characters explicitly (HappyCaptcha defaults to 5)
         HappyCaptcha happyCaptcha = HappyCaptcha.require(request, response)
                 .type(CaptchaType.WORD_NUMBER_UPPER).length(AdiConstant.AUTH_CAPTCHA_LENGTH).build().finish();
         String captchaCode = happyCaptcha.getCode();

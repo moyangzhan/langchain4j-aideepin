@@ -53,6 +53,7 @@ import static org.mindrot.jbcrypt.BCrypt.hashpw;
 
 /**
  * 令牌生命周期：登录签发并登记；冻结、登录竞态、改密码、登出按范围吊销；激活不再产生令牌。
+ * <p>
  * Token lifecycle: login issues and registers; freeze, login race, password change and logout revoke in scope; activation issues nothing.
  */
 class UserServiceTokenTest {
@@ -555,7 +556,11 @@ class UserServiceTokenTest {
         return req;
     }
 
-    /** 账号查询链路与签发后复查（selectById）返回同一个用户|Stubs the account lookup and the post-issuance re-check with the same user */
+    /**
+     * 账号查询链路与签发后复查（selectById）返回同一个用户
+     * <p>
+     * Stubs the account lookup and the post-issuance re-check (selectById) with the same user
+     */
     private void stubFound(User user) {
         when(userMapper.selectList(any())).thenReturn(List.of(user));
         when(userMapper.selectOne(any())).thenReturn(user);

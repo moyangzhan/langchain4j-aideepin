@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * 密码规则：不少于 6 个字符且不超过 24 个字符
+ * <p>
  * Password policy: at least 6 characters and at most 24 characters
  */
 class PasswordPolicyTest {
