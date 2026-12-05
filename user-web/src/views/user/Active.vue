@@ -69,10 +69,10 @@ async function loadPreview() {
   loadingPreview.value = true
   previewFailed.value = false
   try {
-    const result = await api.userActivePreview<{ name?: string, email?: string }>(pendingCode.value)
+    const result = await api.userActivePreview<{ name?: string; email?: string }>(pendingCode.value)
     const name = result.data?.name || ''
     const email = result.data?.email || ''
-    accountLabel.value = name && email ? `${name}（${email}）` : (email || name)
+    accountLabel.value = (name && email) ? t('common.accountLabelNameEmail', { name, email }) : (email || name)
   } catch {
     // code 不存在、账号已删或已冻结：直接以错误态展示，不再给「激活」按钮。
     // 不展示后端兜底文案（如「全局异常」），页面文案由前端 locale 决定。

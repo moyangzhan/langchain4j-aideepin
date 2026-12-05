@@ -1,7 +1,7 @@
 <script setup lang='ts'>
 import { v4 as uuidv4 } from 'uuid'
 import { computed, onMounted, ref } from 'vue'
-import { NButton, NIcon, NImage, NInput, NModal, NSpace, NTabPane, NTabs, NTag, useMessage } from 'naive-ui'
+import { NAlert, NButton, NIcon, NImage, NInput, NModal, NSpace, NTabPane, NTabs, NTag, useMessage } from 'naive-ui'
 // import { useRouter } from 'vue-router'
 import { CheckmarkCircle } from '@vicons/ionicons5'
 import api from '@/api'
@@ -159,9 +159,12 @@ async function handleRegister() {
     const result = await api.register(mail, pwd, registerCaptchaId.value, registerCaptchaCode.value)
     registerReturnSuccess.value = true
     registerReturnMsg.value = result.data as string
-    ms.success(registerReturnMsg.value)
+    // toast 只取首行，完整两行文案展示在表单下方的提示区
+    // The toast keeps only the first line; the full two-line notice renders in the area below the form
+    ms.success(registerReturnMsg.value.split('\n')[0])
   } catch (error: any) {
     ms.error(error.message ?? 'error')
+    registerReturnSuccess.value = false
     registerReturnMsg.value = error.message ?? 'error'
     // 注册失败时后端已消费掉本次验证码，必须换一张，否则用户看着旧图却永远验证不通过
     // A failed registration consumed the captcha server-side, so rotate it — otherwise the stale image can never pass
@@ -216,7 +219,7 @@ async function handleForgotPassword() {
                 />
                 <NImage
                   v-if="loginCaptchaId" preview-disabled
-                  :src="`/api/auth/login/captcha?captchaId=${loginCaptchaId}&t_${captchaTimestamp}`"
+                  :src="`/api/auth/login/captcha?captchaId=${loginCaptchaId}&_t=${captchaTimestamp}`"
                   @click="refreshLoginCaptcha"
                 />
               </NSpace>
@@ -259,14 +262,11 @@ async function handleForgotPassword() {
                   @click="refreshRegisterCaptcha"
                 />
               </NSpace>
-              <NSpace v-if="registerReturnMsg">
-                <NTag :type="registerReturnSuccess ? 'success' : 'error'">
-                  {{ registerReturnMsg }}
-                  <template #icon>
-                    <NIcon :component="CheckmarkCircle" />
-                  </template>
-                </NTag>
-              </NSpace>
+              <NAlert v-if="registerReturnMsg" :type="registerReturnSuccess ? 'success' : 'error'" :show-icon="true">
+                <div v-for="(line, index) in registerReturnMsg.split('\n')" :key="index">
+                  {{ line }}
+                </div>
+              </NAlert>
               <NButton
                 type="primary" size="medium" :disabled="disabled || password !== confirmPassword"
                 :loading="loading" @click="handleRegister"
