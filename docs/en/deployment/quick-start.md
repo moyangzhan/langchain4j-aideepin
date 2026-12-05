@@ -136,6 +136,7 @@ UPDATE adi_ai_model SET is_enable = true WHERE name = 'deepseek-flash';
 | ADI_MAIL_USERNAME | SMTP mail username | your-email-username |
 | ADI_MAIL_PASSWORD | SMTP mail password | your-email-password |
 | ADI_ENCRYPT_AES_KEY | AES encryption key (16 chars) | your-16-char-key |
+| ADI_CORS_ALLOWED_ORIGINS | Allowed CORS origins, comma-separated; empty allows any origin | (empty) |
 | ADI_NEO4J_HOST | Neo4j host (optional) | localhost |
 | ADI_NEO4J_PORT | Neo4j port (optional) | 7687 |
 | ADI_NEO4J_USERNAME | Neo4j username (optional) | neo4j |

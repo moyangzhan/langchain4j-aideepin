@@ -9,12 +9,15 @@ import org.springframework.format.FormatterRegistry;
 import org.springframework.http.converter.HttpMessageConverters;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.servlet.config.annotation.CorsRegistration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @Slf4j
 @Configuration
@@ -25,6 +28,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Resource
     private AdminAuthInterceptor adminAuthInterceptor;
+
+    @Resource
+    private AdiProperties adiProperties;
 
     @Override
     public void configureMessageConverters(HttpMessageConverters.ServerBuilder builder) {
@@ -50,9 +56,17 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/**")
+        List<String> origins = adiProperties.getCors().getAllowedOrigins();
+        CorsRegistration mapping = registry.addMapping("/**")
                 .allowedMethods("GET", "POST", "PUT", "DELETE")
                 .allowedHeaders("*"); // 允许的请求头
+        if (CollectionUtils.isEmpty(origins)) {
+            log.warn("CORS: adi.cors.allowed-origins is empty, all origins are allowed. "
+                    + "Set ADI_CORS_ALLOWED_ORIGINS to an explicit list to restrict it.");
+            mapping.allowedOrigins("*");
+        } else {
+            mapping.allowedOrigins(origins.toArray(new String[0]));
+        }
     }
 
     @Override
