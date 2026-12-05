@@ -53,8 +53,6 @@ export const useUserStore = defineStore({
         storage.set(ACCESS_TOKEN, data.token, ex)
         storage.set(CURRENT_USER, data, ex)
         storage.set(IS_SCREENLOCKED, false)
-        storage.setCookie('Authorization', data.token)
-        // document.cookie = `Authorization=${data.token}`
         this.setToken(data.token)
         this.setUserInfo(data)
       } else {

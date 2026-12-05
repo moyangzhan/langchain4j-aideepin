@@ -14,7 +14,6 @@ export const useAuthStore = defineStore('auth-store', {
   actions: {
 
     setToken(token: string) {
-      document.cookie = `Authorization=${token}`
       this.token = token
       this.showLoginModal = false
       setToken(token)

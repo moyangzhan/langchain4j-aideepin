@@ -16,7 +16,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.NotBlank;
@@ -30,8 +29,6 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-
-import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 
 
 @Slf4j
@@ -117,12 +114,8 @@ public class AuthController {
 
     @Operation(summary = "登录 | Login")
     @PostMapping("login")
-    public LoginResp login(@Validated @RequestBody LoginReq loginReq, HttpServletResponse response) {
-        LoginResp loginResp = userService.login(loginReq);
-        response.setHeader(AUTHORIZATION, loginResp.getToken());
-        Cookie cookie = new Cookie(AUTHORIZATION, loginResp.getToken());
-        response.addCookie(cookie);
-        return loginResp;
+    public LoginResp login(@Validated @RequestBody LoginReq loginReq) {
+        return userService.login(loginReq);
     }
 
     /**

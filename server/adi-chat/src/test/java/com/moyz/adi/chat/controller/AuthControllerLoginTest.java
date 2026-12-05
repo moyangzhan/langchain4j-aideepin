@@ -1,6 +1,7 @@
 package com.moyz.adi.chat.controller;
 
 import com.moyz.adi.common.config.GlobalExceptionHandler;
+import com.moyz.adi.common.dto.LoginResp;
 import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.service.UserService;
@@ -22,6 +23,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -73,6 +76,21 @@ class AuthControllerLoginTest {
     @Test
     void overlongWrongPasswordOnlyLeaksLoginError() throws Exception {
         assertLoginErrorWithoutPolicyWording("a".repeat(100));
+    }
+
+    @Test
+    void successfulLoginOnlyReturnsTokenInBody() throws Exception {
+        LoginResp loginResp = new LoginResp();
+        loginResp.setToken("token-in-body");
+        when(userService.login(any())).thenReturn(loginResp);
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"u1@example.com\",\"password\":\"secret1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Authorization"))
+                .andExpect(cookie().doesNotExist("Authorization"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("token-in-body")));
     }
 
     private void assertLoginErrorWithoutPolicyWording(String password) throws Exception {
