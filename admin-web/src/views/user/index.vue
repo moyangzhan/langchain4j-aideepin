@@ -139,10 +139,8 @@
       validator: (_rule, value: string) => {
         if (!value || !value.trim())
           return editFormParams.uuid === '' ? new Error(t('common.passwordRequired')) : true
-        if (value.length < 6)
-          return new Error(t('common.passwordTooShort'))
-        if (value.length > 24)
-          return new Error(t('common.passwordTooLong'))
+        if (value.length < 6) return new Error(t('common.passwordTooShort'))
+        if (value.length > 24) return new Error(t('common.passwordTooLong'))
         return true
       },
     },
@@ -236,12 +234,9 @@
       required: true,
       trigger: ['blur', 'input'],
       validator: (_rule, value: string) => {
-        if (!value || !value.trim())
-          return new Error(t('common.passwordRequired'))
-        if (value.length < 6)
-          return new Error(t('common.passwordTooShort'))
-        if (value.length > 24)
-          return new Error(t('common.passwordTooLong'))
+        if (!value || !value.trim()) return new Error(t('common.passwordRequired'))
+        if (value.length < 6) return new Error(t('common.passwordTooShort'))
+        if (value.length > 24) return new Error(t('common.passwordTooLong'))
         return true
       },
     },

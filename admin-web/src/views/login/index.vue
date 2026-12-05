@@ -46,7 +46,7 @@
               :placeholder="t('login.captchaPlaceholder')"
             />
             <n-image
-              :src="`/api/auth/login/captcha?captchaId=${loginCaptchaId}&t_${captchaTimestamp}`"
+              :src="`/api/auth/login/captcha?captchaId=${loginCaptchaId}&_t=${captchaTimestamp}`"
               @click="captchaTimestamp = new Date().getTime()"
             />
           </n-form-item>

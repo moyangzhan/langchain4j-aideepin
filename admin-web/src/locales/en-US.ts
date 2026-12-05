@@ -32,6 +32,7 @@ export default {
     passwordTooShort: 'Password must be at least 6 characters',
     passwordTooLong: 'Password must be at most 24 characters',
     passwordRequired: 'Please enter a password',
+    passwordRule: 'Password length: 6–24 characters',
     createSuccess: 'Created successfully',
     editSuccess: 'Updated successfully',
     deleteSuccess: 'Deleted successfully',
@@ -80,7 +81,8 @@ export default {
     namePlaceholder: 'Enter name',
     passwordPlaceholder: 'Enter password (6–24 characters)',
     resetPassword: 'Reset Password',
-    resetPasswordSuccess: 'Password has been reset; all of the user\'s login sessions have been signed out',
+    resetPasswordSuccess:
+      "Password has been reset; all of the user's login sessions have been signed out",
     email: 'Email',
     avatar: 'Avatar',
     admin: 'Admin',
