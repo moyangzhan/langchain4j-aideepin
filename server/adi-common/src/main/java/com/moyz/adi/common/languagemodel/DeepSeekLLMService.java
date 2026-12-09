@@ -5,6 +5,7 @@ import com.moyz.adi.common.entity.ModelPlatform;
 import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.vo.ChatModelBuilderProperties;
+import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.http.client.jdk.JdkHttpClient;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
@@ -19,9 +20,11 @@ import java.net.ProxySelector;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 
 import static com.moyz.adi.common.cosntant.AdiConstant.CustomChatRequestParameterKeys.ENABLE_THINKING;
+import static com.moyz.adi.common.cosntant.AdiConstant.CustomChatRequestParameterKeys.ENABLE_WEB_SEARCH;
 
 /**
  * DeepSeek API格式兼容OpenAi
@@ -29,10 +32,16 @@ import static com.moyz.adi.common.cosntant.AdiConstant.CustomChatRequestParamete
  * 1. 根据 returnThinking 配置，设置 returnThinking(true) 以捕获 reasoning_content
  * 2. 同时设置 sendThinking(true)，在多轮工具调用场景中将 reasoning_content 回传 API（DeepSeek 官方要求）
  * 3. 将 ENABLE_THINKING 转换为 DeepSeek 要求的 {"thinking": {"type": "enabled/disabled"}} 格式
+ * 4. 将 ENABLE_WEB_SEARCH 转换为联网工具声明 deepseek_web_search/deepseek_read_url，与 MCP 工具互斥
  */
 @Slf4j
 @Accessors(chain = true)
 public class DeepSeekLLMService extends OpenAiLLMService {
+
+    private static final List<Map<String, String>> WEB_SEARCH_TOOLS = List.of(
+            Map.of("type", "deepseek_web_search"),
+            Map.of("type", "deepseek_read_url"));
+
     public DeepSeekLLMService(AiModel model, ModelPlatform modelPlatform) {
         super(model, modelPlatform);
     }
@@ -93,6 +102,15 @@ public class DeepSeekLLMService extends OpenAiLLMService {
         Boolean enableThinking = (Boolean) customParameters.remove(ENABLE_THINKING);
         if (null != enableThinking) {
             customParameters.put("thinking", Map.of("type", enableThinking ? "enabled" : "disabled"));
+        }
+        Boolean enableWebSearch = (Boolean) customParameters.remove(ENABLE_WEB_SEARCH);
+        if (Boolean.TRUE.equals(enableWebSearch)) {
+            List<ToolSpecification> mcpTools = defaultParameters.toolSpecifications();
+            if (null == mcpTools || mcpTools.isEmpty()) {
+                customParameters.put("tools", WEB_SEARCH_TOOLS);
+            } else {
+                log.warn("Web search disabled for this request: MCP tools and web search cannot be declared together, model: {}", aiModel.getName());
+            }
         }
         return super.doCreateChatRequestParameters(defaultParameters, customParameters);
     }

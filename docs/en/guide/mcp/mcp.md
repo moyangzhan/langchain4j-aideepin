@@ -52,7 +52,7 @@ Tools must be checked on a **character** to be callable (tooltip, translated: "C
 Once configured, the AI calls tools as needed.
 
 > [!WARNING]
-> DeepSeek's deep thinking is mutually exclusive with tools/web search: with thinking on, "DeepSeek deep thinking does not support tool calls; disable deep thinking first" — or tool calling is auto-disabled.
+> DeepSeek's deep thinking is mutually exclusive with tool calls: with thinking on, "DeepSeek deep thinking does not support tool calls; disable deep thinking first" — or tool calling is auto-disabled; web search and tool calls cannot be enabled together either ("DeepSeek does not support enabling web search and tools at the same time yet, please disable one of them first").
 
 ## API
 

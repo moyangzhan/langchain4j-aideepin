@@ -35,7 +35,7 @@ Click the **Web search** toggle in the input bar.
 - Availability depends on the model.
 
 > [!WARNING]
-> DeepSeek's deep thinking is mutually exclusive with tools/web search: enabling both auto-disables one with a hint.
+> DeepSeek's deep thinking is mutually exclusive with tool calls: enabling both auto-disables tools with a hint; web search and tool calls are mutually exclusive as well; deep thinking and web search can be combined (deep-thinking search).
 
 ### Multiple Answers
 

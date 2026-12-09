@@ -31,7 +31,7 @@ The UI adapts automatically per model:
   - Unsupported models disable the toggle ("The model does not support deep thinking");
   - Models that can't turn it off (e.g. deepseek-reasoner) keep it on ("The model does not support disabling deep thinking");
 - **Web search**: unsupported models show "The model does not support web search";
-- **Mutual exclusion**: DeepSeek's deep thinking vs tools/web search — enabling both auto-disables one with a hint;
+- **Mutual exclusion**: DeepSeek's deep thinking vs tool calls — enabling both auto-disables tools with a hint; web search and tool calls are mutually exclusive as well; deep thinking and web search can be combined (deep-thinking search);
 - **Image recognition**: only vision models show the upload entry (PNG / JPG, ≤ 4MB; otherwise "The model does not support image recognition").
 
 ## When a Model Is Unavailable

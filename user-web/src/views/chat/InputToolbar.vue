@@ -64,9 +64,18 @@ const isDeepSeekThinking = computed(() => {
   return currCharacter.value.isEnableThinking && isReasoner.value && modelName.includes('deepseek')
 })
 
+// DeepSeek 联网搜索为服务端工具声明，与 MCP 工具不能同时声明（deepseek 平台限定，服务端同样兜底）
+const isDeepSeekPlatform = computed(() => appStore.selectedLLM?.modelPlatform === 'deepseek')
+const isDeepSeekWebSearchBlocked = computed(() => isDeepSeekPlatform.value && currCharacter.value.mcpIds.length > 0)
+const isDeepSeekWebSearchEnabled = computed(() => isDeepSeekPlatform.value && currCharacter.value.isEnableWebSearch)
+
 function handleMcpModalShow() {
   if (isDeepSeekThinking.value) {
     ms.warning(t('chat.deepThinkingIncompatibleWithTool'))
+    return
+  }
+  if (isDeepSeekWebSearchEnabled.value) {
+    ms.warning(t('chat.webSearchIncompatibleWithTool'))
     return
   }
   mcpModalShow.value = true
@@ -135,8 +144,8 @@ async function toogleWebSearch() {
     console.log('该模型不支持联网搜索功能的开启或关闭')
     return
   }
-  if (isDeepSeekThinking.value) {
-    ms.warning(t('chat.deepThinkingIncompatibleWithWebSearch'))
+  if (isDeepSeekWebSearchBlocked.value) {
+    ms.warning(t('chat.webSearchIncompatibleWithTool'))
     return
   }
   currCharacter.value.isEnableWebSearch = !currCharacter.value.isEnableWebSearch
@@ -169,21 +178,10 @@ watch(
 )
 
 watch(isDeepSeekThinking, async (newVal) => {
-  if (newVal) {
-    if (currCharacter.value.mcpIds.length > 0) {
-      currCharacter.value.mcpIds = []
-      await api.characterEdit(currCharacter.value.uuid, { mcpIds: [] })
-      ms.warning(t('chat.deepThinkingAutoCloseTool'))
-    }
-    if (currCharacter.value.isEnableWebSearch) {
-      currCharacter.value.isEnableWebSearch = false
-      try {
-        await api.characterEdit(currCharacter.value.uuid, { isEnableWebSearch: false })
-      } catch (err) {
-        console.error('auto disable webSearch error', err)
-      }
-      ms.warning(t('chat.deepThinkingAutoCloseWebSearch'))
-    }
+  if (newVal && currCharacter.value.mcpIds.length > 0) {
+    currCharacter.value.mcpIds = []
+    await api.characterEdit(currCharacter.value.uuid, { mcpIds: [] })
+    ms.warning(t('chat.deepThinkingAutoCloseTool'))
   }
 }, { immediate: true })
 </script>
