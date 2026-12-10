@@ -511,3 +511,26 @@ values (replace(gen_random_uuid()::text, '-', ''), 'Keenable Search', 'streamabl
 - **search_web_pages**：搜索网页上的最新内容，可按站点和发布日期筛选。
 - **fetch_page_content**：将指定网址读取为简洁的 Markdown 内容。',
         true);
+
+-- Floo，远程 Streamable HTTP 服务；每位用户需提供自己的 Floo API 密钥（FLOO_KEY），
+-- 通过 HTTP 参数绑定字段以 "Bearer <key>" 的形式绑定到 Authorization 请求头
+insert into adi_mcp (uuid, title, transport_type, sse_url, sse_timeout, install_type, customized_param_definitions,
+                     website, remark, is_enable)
+values (replace(gen_random_uuid()::text, '-', ''), 'Floo', 'streamable_http',
+        'https://api.getfloo.com/mcp', 30, 'remote',
+        '[
+          {
+            "name": "FLOO_KEY",
+            "title": "Floo API 密钥",
+            "require_encrypt": true,
+            "bind_type": "header",
+            "bind_name": "Authorization",
+            "bind_value_template": "Bearer {value}"
+          }
+        ]', 'https://getfloo.com',
+        '# Floo MCP
+
+Floo：与你的智能体一起构建并运行生产级 Web 应用，包括托管、Postgres、身份验证、定时任务和文件存储，全部通过 MCP 管理。
+
+在 [getfloo.com](https://getfloo.com) 注册并创建 API 密钥，然后在配置此服务时将其填入 FLOO_KEY 参数。该密钥会以 Authorization: Bearer 请求头的形式发送。详情见 [MCP 指南](https://getfloo.com/docs/guides/mcp)。',
+        true);
