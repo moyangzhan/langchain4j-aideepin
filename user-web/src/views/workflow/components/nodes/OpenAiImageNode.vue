@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 import { OPENAI_IMAGE_QUALITY_OPTIONS, OPENAI_IMAGE_SIZE_OPTIONS } from '@/utils/constant'
 import { t } from '@/locales'
 const props = defineProps<NodeProps>()
@@ -27,5 +28,6 @@ const qualityLabel = computed(() => {
         {{ t('workflow.imageQualityLabel') }}{{ qualityLabel }}
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

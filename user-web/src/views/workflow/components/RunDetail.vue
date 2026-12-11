@@ -19,6 +19,7 @@ interface TabObj {
 interface Emit {
   (e: 'runDone'): void
   (e: 'runError', errorMsg: string): void
+  (e: 'nodeError', nodeUuid: string): void
 }
 const props = defineProps<Props>()
 const emit = defineEmits<Emit>()
@@ -142,6 +143,14 @@ function buildRunStreamHandlers(nodeUuidToRuntimeNodeUuid: Map<string, string>):
           const runtimeNodeUuid = nodeUuidToRuntimeNodeUuid.get(nodeUuid) || ''
           const metrics = JSON.parse(chunk) as Workflow.AnyNodeMetrics
           wfStore.updateRuntimeNodeMetrics(wfRuntimeUuid.value, runtimeNodeUuid, metrics)
+        } else if (eventName.includes('[NODE_ERROR_')) {
+          const nodeUuid = eventName.replace('[NODE_ERROR_', '').replace(']', '')
+          const runtimeNodeUuid = nodeUuidToRuntimeNodeUuid.get(nodeUuid) || ''
+          const runtimeNode = runtimeNodes.find(node => node.uuid === runtimeNodeUuid)
+          if (runtimeNode)
+            runtimeNode.error = chunk || ''
+          wfStore.markNodeFailed(currWfUuid, nodeUuid, chunk || '')
+          emit('nodeError', nodeUuid)
         } else if (eventName.includes('[RUNTIME_METRICS]')) {
           const metrics = JSON.parse(chunk) as Workflow.RuntimeMetrics
           wfStore.updateRuntimeMetrics(wfRuntimeUuid.value, metrics)
@@ -254,6 +263,8 @@ async function run() {
   controller = new AbortController()
   try {
     wfRuntimeUuid.value = ''
+    runtimeErrorMsg.value = ''
+    wfStore.clearNodeErrors(currWfUuid)
     const nodeUuidToRuntimeNodeUuid = new Map<string, string>()
     runtimeNodes.splice(0, runtimeNodes.length)
     await api.workflowRun({

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { nextTick, ref, watch } from 'vue'
 import { NImage, NImageGroup } from 'naive-ui'
 import { SvgIcon } from '@/components/common'
 import { getIconByComponentName, getIconClassByComponentName } from '@/utils/workflow-util'
@@ -13,12 +14,26 @@ interface Props {
   workflow: Workflow.WorkflowInfo
   errorMsg: string
 }
-defineProps<Props>()
+const props = defineProps<Props>()
+const listRef = ref<HTMLElement | null>(null)
 const authStore = useAuthStore()
+
+// 出错的节点可能排在可见区域之外：原因一到就把它滚进视野
+// A failed node can sit outside the visible area: bring it into view as soon as its reason arrives
+watch(
+  () => props.nodes.find(node => node.error)?.uuid,
+  async (failedUuid) => {
+    if (!failedUuid)
+      return
+    await nextTick()
+    listRef.value?.querySelector(`[name="${failedUuid}"]`)?.scrollIntoView({ block: 'nearest' })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
-  <div>
+  <div ref="listRef">
     <div v-if="errorMsg" class="py-2 text-red-500">
       {{ t('workflow.errorLabel') }}{{ errorMsg }}
     </div>
@@ -27,7 +42,8 @@ const authStore = useAuthStore()
     </div>
     <div
       v-for="node in nodes" :key="node.uuid"
-      class="flex flex-col space-y-2 border border-gray-200 p-2 m-2 rounded-md" :title="node.nodeTitle"
+      class="flex flex-col space-y-2 border p-2 m-2 rounded-md scroll-mb-16" :title="node.nodeTitle"
+      :class="node.error || node.status === 4 ? 'border-red-400' : 'border-gray-200'"
       :name="node.uuid"
     >
       <div class="flex items-center space-x-1 bg-gray-100 px-2 py-1 rounded-md">
@@ -38,6 +54,9 @@ const authStore = useAuthStore()
         <div class="text-base">
           {{ node.nodeTitle || t('workflow.nodeTitleNotFound') }}
         </div>
+      </div>
+      <div v-if="node.error" class="px-2 text-red-500 break-all">
+        {{ t('workflow.errorLabel') }}{{ node.error }}
       </div>
       <div v-if="node.duration || node.metadata" class="flex flex-wrap gap-1.5 px-2 py-1 text-xs text-gray-500">
         <span v-if="formatDuration(node.duration)" class="metric-chip">

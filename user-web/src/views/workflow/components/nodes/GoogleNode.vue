@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 import { GOOGLE_COUNTRY_OPTIONS, GOOGLE_LANGUAGE_OPTIONS } from '@/utils/constant'
 import { t } from '@/locales'
 const props = defineProps<NodeProps>()
@@ -30,5 +31,6 @@ const language = computed(() => {
         {{ t('workflow.extractCountLabel') }}{{ data.nodeConfig.top_n }}
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

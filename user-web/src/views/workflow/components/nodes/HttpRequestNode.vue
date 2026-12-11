@@ -3,6 +3,7 @@ import { NTag } from 'naive-ui'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 import { t } from '@/locales'
 defineProps<NodeProps>()
 </script>
@@ -29,5 +30,6 @@ defineProps<NodeProps>()
         {{ t('workflow.retryCountLabel') }}{{ data.nodeConfig.retry_times }}
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

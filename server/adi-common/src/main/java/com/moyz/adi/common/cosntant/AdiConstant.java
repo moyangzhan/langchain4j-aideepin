@@ -307,6 +307,16 @@ public class AdiConstant {
          * Per-node metrics event prefix; the full event name is {@code NODE_METRICS_PREFIX + nodeUuid + "]"}.
          */
         public static final String NODE_METRICS_PREFIX = "[NODE_METRICS_";
+        /**
+         * 节点运行失败的事件前缀，完整事件名是 {@code NODE_ERROR_PREFIX + nodeUuid + "]"}，内容是该节点的失败原因；
+         * 在结束本次运行的错误事件之前推送。
+         * <p>
+         * Prefix of the node failure event. The full event name is
+         * {@code NODE_ERROR_PREFIX + nodeUuid + "]"}, and its payload is the reason the node failed.
+         * It is pushed before the error event that ends the run.
+         * </p>
+         */
+        public static final String NODE_ERROR_PREFIX = "[NODE_ERROR_";
     }
 
     public static class SSEEventData {

@@ -173,7 +173,8 @@ Query (tooltip: empty = previous node's output), result count, country/region, l
 2. A **request** record is created; the **requests list** pages through history;
 3. Click for the **execution detail**: each node's inputs/outputs, file previews (download offered when inline preview is unsupported);
 4. Flows with a **human interaction** node pause with "Paused, waiting for user input…" plus the configured hint; type **text** in the input box to resume (file inputs are only available in the flow's start section);
-5. Records can be deleted or cleared ("Inputs and outputs will be deleted together. Continue?").
+5. Records can be deleted or cleared ("Inputs and outputs will be deleted together. Continue?");
+6. When a node fails, the run ends and the error at the top names the node and the reason; the node's card gets a red border in the execution detail, and during a live run the card shows the reason too and is scrolled into view. When you run from the canvas, the failed node is also marked red and brought into view and selected, which opens its settings panel; hover the red icon in its title bar for the reason. A run started from the **requests list** leaves the same mark, which you see the next time you open the canvas. The mark clears when you save or run again.
 
 > [!TIP]
 > When debugging, run small inputs end to end first, then inspect each node's inputs/outputs in the detail view to locate the problematic node.

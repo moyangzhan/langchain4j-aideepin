@@ -2,6 +2,7 @@
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 import { useWfStore } from '@/store'
 import { t } from '@/locales'
 import { getInputLabelFromParamName } from '@/utils/workflow-util'
@@ -61,5 +62,6 @@ function inceaseYPosition() {
         <Handle id="default_handle" type="source" :position="Position.Right" :style="`top:${yposition}px`" />
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

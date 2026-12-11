@@ -11,6 +11,7 @@ import org.bsc.langgraph4j.langchain4j.generators.StreamingChatGenerator;
 import org.bsc.langgraph4j.state.AgentState;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.moyz.adi.common.cosntant.AdiConstant.WorkflowConstant.WORKFLOW_PROCESS_STATUS_READY;
 
@@ -54,6 +55,15 @@ public class WfState {
      * 人机交互节点
      */
     private Set<String> interruptNodes = new HashSet<>();
+
+    /**
+     * 流式节点的失败记录，运行失败时用于补报该节点；并发下保留最早的一次。
+     * <p>
+     * Failure of a streaming node, used to report the node when the run fails; the earliest one
+     * wins under concurrency.
+     * </p>
+     */
+    private final AtomicReference<FailedStreamingNode> failedStreamingNodeRef = new AtomicReference<>();
 
     public WfState(User user, List<NodeIOData> input, String uuid) {
         this.input = input;
@@ -127,5 +137,29 @@ public class WfState {
 
     public void addInterruptNode(String nodeUuid) {
         this.interruptNodes.add(nodeUuid);
+    }
+
+    public FailedStreamingNode getFailedStreamingNode() {
+        return failedStreamingNodeRef.get();
+    }
+
+    /**
+     * 记录流式节点的失败，只保留最早的一次；只写本字段，不碰节点状态。
+     * <p>
+     * Records the failure of a streaming node, keeping the earliest one. Writes only this field,
+     * never node state.
+     * </p>
+     */
+    public void recordStreamingFailure(WorkflowNode node, Throwable error) {
+        failedStreamingNodeRef.compareAndSet(null, new FailedStreamingNode(node, error));
+    }
+
+    /**
+     * 失败的流式节点及模型回调报出的错误
+     * <p>
+     * The streaming node that failed and the error its model callback reported.
+     * </p>
+     */
+    public record FailedStreamingNode(WorkflowNode node, Throwable error) {
     }
 }

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 
 const props = defineProps<NodeProps>()
 const x = computed(() => `${Math.round(props.position.x)}px`)
@@ -19,5 +20,6 @@ console.log('x,y', x, y)
         {{ data.nodeConfig.result }}
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

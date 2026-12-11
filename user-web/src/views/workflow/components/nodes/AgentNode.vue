@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
+import { SvgIcon } from '@/components/common'
 import api from '@/api'
 
 const props = defineProps<NodeProps>()
@@ -50,9 +52,10 @@ onMounted(ensureCharacters)
     <CommonNodeHeader :wf-node="data" />
     <div class="flex-1 flex-col">
       <div class="content_line flex items-center">
-        <span class="iconify mx-1.5" data-icon="carbon:bot" />
+        <SvgIcon class="mx-1.5" icon="carbon:bot" />
         <span class="truncate" :title="characterTitle">{{ characterTitle }}</span>
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

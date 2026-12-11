@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { NInput } from 'naive-ui'
 import { AgentNodeProperty, AnswerNodeProperty, ClassifierNodeProperty, DocumentExtractorNodeProperty, EndNodeProperty, FaqExtractorNodeProperty, GoogleNodeProperty, HttpRequestNodeProperty, HumanFeedbackNodeProperty, ImageGeneratorNodeProperty, KeywordExtractorNodeProperty, KnowledgeRetrievalNodeProperty, MailSendNodeProperty, OpenAiImageNodeProperty, StartNodeProperty, SwticherNodeProperty, TemplateNodeProperty } from './components/nodes'
 import { useWfStore } from '@/store'
@@ -22,6 +22,10 @@ const props = withDefaults(defineProps<Props>(), {
 
 const wfStore = useWfStore()
 const nodeTitle = ref<string>(props.wfNode.title)
+const nodeIssue = computed(() => wfStore.getNodeError(props.workflow.uuid, props.wfNode.uuid))
+const issueClass = computed(() => wfStore.getNodeErrorLevel(props.workflow.uuid, props.wfNode.uuid) === 'warning'
+  ? 'bg-yellow-50 text-yellow-700'
+  : 'bg-red-50 text-red-600')
 
 watch(
   () => props.wfNode,
@@ -65,6 +69,10 @@ onMounted(() => {
                   </div> -->
         <div class="text-sm text-gray-500">
           {{ t('workflow.componentFunction') }}{{ wfNode.wfComponent.remark }}
+        </div>
+        <div v-if="nodeIssue" class="mt-3 flex items-start rounded-md px-3 py-2 text-sm" :class="issueClass">
+          <SvgIcon class="shrink-0 mr-2 mt-0.5" icon="ri:error-warning-fill" />
+          <span class="break-all">{{ nodeIssue }}</span>
         </div>
       </div>
       <div class="overflow-y-auto flex-1 min-h-0">

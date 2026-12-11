@@ -2,6 +2,7 @@
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 
 defineProps<NodeProps>()
 </script>
@@ -16,5 +17,6 @@ defineProps<NodeProps>()
         {{ data.nodeConfig.tip }}
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

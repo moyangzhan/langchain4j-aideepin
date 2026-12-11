@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 import { IMAGE_GENERATOR_SIZE_OPTIONS } from '@/utils/constant'
 import { useAppStore } from '@/store'
 import { t } from '@/locales'
@@ -46,5 +47,6 @@ const showQuality = computed(() => (modelProps.value?.qualities?.length ?? 0) > 
         {{ t('workflow.randomSeedLabel') }}{{ data.nodeConfig.seed }}
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

@@ -2,6 +2,7 @@
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 import { t } from '@/locales'
 defineProps<NodeProps>()
 </script>
@@ -25,5 +26,6 @@ defineProps<NodeProps>()
         {{ t('workflow.recipientLabel') }}{{ data.nodeConfig.to_mails }}
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

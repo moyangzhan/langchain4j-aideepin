@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 import { useAppStore } from '@/store'
 import AvatarComponent from '@/views/chat/components/Message/Avatar.vue'
 
@@ -36,5 +37,6 @@ const modelLabel = computed(() => currentLLM.value?.modelTitle || currentLLM.val
         />
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>

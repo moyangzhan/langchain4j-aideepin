@@ -336,7 +336,7 @@ public class WorkflowEngine {
             return data;
         } catch (Throwable e) {
             log.error("blockingRun execution exception, workflowUuid:{}", workflow.getUuid(), e);
-            String errorMsg = e.getMessage();
+            String errorMsg = failureMessage(e);
             workflowRuntimeService.updateStatus(wfRuntimeResp.getId(), WORKFLOW_PROCESS_STATUS_FAIL, errorMsg, runtimeCreateTime, computeTokenSummary());
 
             Map<String, Object> errorResult = new LinkedHashMap<>();
@@ -381,16 +381,37 @@ public class WorkflowEngine {
         app = mainStateGraph.compile(compileConfig);
     }
 
+    /**
+     * 汇总本次运行的失败文案：先补报流式节点的失败并取其文案，没有时取 {@link #errorMessage} 的结果，
+     * 仍为空时回退到异常类名。补报是本方法的一部分，调用方无需重复处理。
+     * <p>
+     * Collects the failure text of a run: reports the streaming node's failure first and takes its
+     * text, or the result of {@link #errorMessage} when there is none, falling back to the exception
+     * class name when that is empty too. The reporting is part of this method; callers must not
+     * repeat it.
+     * </p>
+     */
+    private String failureMessage(Throwable e) {
+        String errorMsg = reportStreamingFailure();
+        if (null == errorMsg) {
+            errorMsg = errorMessage(e);
+            if (null == errorMsg) {
+                errorMsg = e.getClass().getSimpleName();
+            }
+        }
+        return errorMsg;
+    }
+
+    /**
+     * 把本次运行以失败结束：持久化失败状态并向客户端推送 {@link #failureMessage} 汇总的错误文案。
+     * <p>
+     * Ends the run as failed: persists the failure and pushes the error text collected by
+     * {@link #failureMessage} to the client.
+     * </p>
+     */
     private void errorWhenExe(Exception e) {
         log.error("error", e);
-        String errorMsg = e.getMessage();
-        //A null message (bare NPE) would break the contains() below; fall back to the exception class name
-        if (null == errorMsg) {
-            errorMsg = e.getClass().getSimpleName();
-        }
-        if (errorMsg.contains("parallel node doesn't support conditional branch")) {
-            errorMsg = "Parallel nodes cannot contain conditional branches";
-        }
+        String errorMsg = failureMessage(e);
         //Best-effort terminal persist (clears the checkpoint); the SSE error must still reach the client
         try {
             WorkflowRuntime failedRuntime = workflowRuntimeService.updateStatusWithCheckpoint(wfRuntimeResp.getId(), WORKFLOW_PROCESS_STATUS_FAIL, errorMsg, runtimeCreateTime, computeTokenSummary());
@@ -477,7 +498,9 @@ public class WorkflowEngine {
             }
         } catch (Exception e) {
             log.error("Node run error", e);
-            throw new BaseException(ErrorEnum.B_WF_RUN_ERROR);
+            NodeFailure failure = nodeFailure(wfNode, e);
+            pushNodeFailure(failure);
+            throw failure.reported();
         }
         resultMap.put("name", wfNode.getTitle());
         //Store metadata only, never langgraph4j state data
@@ -487,6 +510,173 @@ public class WorkflowEngine {
             return resultMap;
         }
         return resultMap;
+    }
+
+    /**
+     * 推送节点失败事件；推送失败只记日志，不影响即将报告的节点错误。
+     * <p>
+     * Pushes a node failure event; a failed push is only logged, so it never replaces the node
+     * error that is about to be reported.
+     * </p>
+     */
+    private void pushNodeFailure(NodeFailure failure) {
+        try {
+            SseManager.parseAndSendPartialMsg(sseUuid, failure.event(), failure.reason());
+        } catch (RuntimeException pushFailure) {
+            log.warn("Failed to push the node error event, event:{}", failure.event(), pushFailure);
+        }
+    }
+
+    /**
+     * 补上流式节点的失败上报，返回带节点标题的错误文案；没有流式节点失败时返回 null。
+     * <p>
+     * Reports the failure of a streaming node and returns the error text including the node
+     * title, or null when no streaming node failed.
+     * </p>
+     */
+    private String reportStreamingFailure() {
+        if (null == wfState) {
+            return null;
+        }
+        WfState.FailedStreamingNode failedStreamingNode = wfState.getFailedStreamingNode();
+        if (null == failedStreamingNode) {
+            return null;
+        }
+        WorkflowNode wfNode = failedStreamingNode.node();
+        NodeFailure failure = streamingNodeFailure(wfNode, failedStreamingNode.error());
+        pushNodeFailure(failure);
+        Optional<WfNodeState> nodeState = wfState.getNodeStateByNodeUuid(wfNode.getUuid());
+        if (nodeState.isPresent()) {
+            nodeState.get().setProcessStatus(NODE_PROCESS_STATUS_FAIL);
+            nodeState.get().setProcessStatusRemark("process error:" + failure.reason());
+            WfRuntimeNodeDto runtimeNode = wfState.getRuntimeNodeByNodeUuid(wfNode.getUuid());
+            if (null != runtimeNode) {
+                try {
+                    workflowRuntimeNodeService.updateOutput(runtimeNode.getId(), nodeState.get());
+                } catch (RuntimeException recordFailure) {
+                    log.error("Failed to mark the streaming node as failed, node:{}", wfNode.getUuid(), recordFailure);
+                }
+            }
+        }
+        return failure.reported().getInfo();
+    }
+
+    /**
+     * 沿异常链查找节点主动抛出的业务错误，找不到返回 null；异常链成环时在环上停止。
+     * <p>
+     * Returns the business exception a node raised, searched along the cause chain, or null;
+     * a cause chain that loops into itself stops at the loop.
+     * </p>
+     */
+    static BaseException baseExceptionIn(Throwable throwable) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = throwable; null != cause && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof BaseException baseException) {
+                return baseException;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 返回应报告给调用方的错误文案：节点主动抛出的业务错误用其自身文案，其余沿用异常本身的文案，
+     * 并行条件分支的引擎内部报错换成面向用户的文案。业务错误取 info，不带错误码前缀——文案是给
+     * 用户看的，错误码由接口响应的 code 字段承载。
+     * <p>
+     * Returns the error text reported to the caller: a business exception raised by a node keeps its
+     * own text, any other exception keeps its own message, and the internal error of a conditional
+     * branch inside parallel nodes is replaced with a user-facing text. A business error contributes
+     * its info without the code prefix, since the text is user-facing and the code travels in the
+     * response.
+     * </p>
+     */
+    static String errorMessage(Throwable throwable) {
+        BaseException business = baseExceptionIn(throwable);
+        String message = null != business ? business.getInfo() : throwable.getMessage();
+        if (null != message && message.contains("parallel node doesn't support conditional branch")) {
+            return SpringUtil.getMessage(ErrorEnum.B_WF_PARALLEL_CONDITIONAL_BRANCH.getInfo());
+        }
+        return message;
+    }
+
+    /**
+     * 在业务错误前加上节点标题。
+     * <p>
+     * Prefixes a business exception with the node title.
+     * </p>
+     */
+    static BaseException withNodeTitle(String nodeTitle, BaseException business) {
+        return new BaseException(business.getCode(), SpringUtil.getMessage("B_WF_NODE_ERROR", nodeTitle, business.getInfo()));
+    }
+
+    /**
+     * 汇总一个节点的失败，没有业务原因时 reason 沿用通用的运行异常文案。
+     * <p>
+     * Collects the failure of one node. Without a business reason, the reason falls back to the
+     * generic run error text.
+     * </p>
+     */
+    static NodeFailure nodeFailure(WorkflowNode wfNode, Throwable error) {
+        BaseException business = baseExceptionIn(error);
+        BaseException reported = null != business ? withNodeTitle(wfNode.getTitle(), business)
+                : new BaseException(ErrorEnum.B_WF_RUN_ERROR);
+        return reportedFailure(wfNode, null == business ? reported.getInfo() : business.getInfo(), reported);
+    }
+
+    /**
+     * 汇总流式节点的失败；与 {@link #nodeFailure} 的差别只在文案来源：模型回调报出的非业务错误沿用自身文案，
+     * 回调没有给出任何文案时才回退到通用的运行异常文案。
+     * <p>
+     * Collects the failure of a streaming node. It differs from {@link #nodeFailure} only in where
+     * the text comes from: a non-business error reported by the model callback keeps its own text,
+     * and only when the callback carries no text at all does it fall back to the generic run
+     * error text.
+     * </p>
+     */
+    static NodeFailure streamingNodeFailure(WorkflowNode wfNode, Throwable error) {
+        BaseException business = baseExceptionIn(error);
+        String reason = rawMessage(error);
+        if (null != business || null == reason) {
+            return nodeFailure(wfNode, error);
+        }
+        return reportedFailure(wfNode, reason, withNodeTitle(wfNode.getTitle(),
+                new BaseException(ErrorEnum.B_WF_RUN_ERROR.getCode(), reason)));
+    }
+
+    /**
+     * 沿异常链取第一段有内容的文案：跳过没有文案的异常，也跳过文案只是把下一个异常转成字符串的包装异常
+     * （{@code new RuntimeException(cause)} 这类）；没有返回 null，异常链成环时在环上停止。
+     * <p>
+     * Returns the first non-blank message along the cause chain, skipping exceptions without a
+     * message and wrappers whose message is merely the next exception stringified (such as
+     * {@code new RuntimeException(cause)}). Returns null when there is none, and a cause chain
+     * that loops into itself stops at the loop.
+     * </p>
+     */
+    static String rawMessage(Throwable throwable) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = throwable; null != cause && seen.add(cause); cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (StringUtils.isNotBlank(message) && !message.equals(String.valueOf(cause.getCause()))) {
+                return message;
+            }
+        }
+        return null;
+    }
+
+    private static NodeFailure reportedFailure(WorkflowNode wfNode, String reason, BaseException reported) {
+        return new NodeFailure(AdiConstant.SSEEventName.NODE_ERROR_PREFIX + wfNode.getUuid() + "]", reason, reported);
+    }
+
+    /**
+     * 一个节点的失败：event 供前端定位出错的节点，reason 是该节点自己的失败原因，
+     * reported 是结束本次运行并向调用方报告的错误。
+     * <p>
+     * The failure of one node: event lets the frontend locate the failed node, reason is the
+     * node's own failure reason, reported is the error that ends the run and reaches the caller.
+     * </p>
+     */
+    record NodeFailure(String event, String reason, BaseException reported) {
     }
 
     /**

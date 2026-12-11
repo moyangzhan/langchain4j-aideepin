@@ -39,7 +39,12 @@ const saveDisabledTip = computed(() => {
   return ''
 })
 
-const { onInit, fitView, onConnect, onNodeClick, onEdgeClick, onNodesChange, onEdgesChange, onNodeDragStop, addSelectedNodes, project } = useVueFlow()
+const { onInit, fitView, onConnect, onNodeClick, onEdgeClick, onNodesChange, onEdgesChange, onNodeDragStop, addSelectedNodes, project, dimensions } = useVueFlow()
+
+// 配置面板浮在画布右侧，宽度同 WfDefineRightPanel；节点宽度同样式里的 .vue-flow__node
+// The settings panel floats over the right side of the canvas (width as in WfDefineRightPanel); node width as .vue-flow__node below
+const PANEL_WIDTH = 600
+const NODE_WIDTH = 220
 
 const uw = wfStore.wfUuidToUIWorkflow.get(props.workflow.uuid) || { nodes: [] as Array<Node>, edges: [] as Array<Edge> }
 wfStore.wfUuidToUIWorkflow.set(props.workflow.uuid, uw)
@@ -250,6 +255,25 @@ function showRefusedNodes(warnings: Workflow.WorkflowNodeWarning[]) {
   )
 }
 
+function locateNode(nodeUuid: string) {
+  const node = uiWorkflow.nodes.find(item => item.id === nodeUuid)
+  if (!node)
+    return
+  addSelectedNodes([node])
+  selectedWfNode.value = node.data
+  hidePropertyPanel.value = false
+  // 居中的节点会被面板盖住：面板左侧放得下节点时，把它放到左侧可见区域的中央，否则保持居中
+  // A centred node ends up under the panel: centre it in the area left of the panel when that
+  // area can hold the node, otherwise leave it centred
+  const freeWidth = dimensions.value.width - PANEL_WIDTH
+  nextTick(() => fitView({
+    nodes: [nodeUuid],
+    padding: 0.5,
+    maxZoom: 1,
+    offset: { x: freeWidth >= NODE_WIDTH ? -PANEL_WIDTH / 2 : 0, y: 0 },
+  }))
+}
+
 onMounted(() => {
   console.log('workflow define onMounted', this)
   nextTick(() => {
@@ -392,7 +416,7 @@ onUnmounted(() => {
             v-model:show="showRunModal" :mask-closable="false" :auto-focus="false" preset="card"
             style="width: 95%; max-width: 800px"
           >
-            <RunDetail :workflow="workflow" />
+            <RunDetail :workflow="workflow" @node-error="locateNode" />
           </NModal>
         </div>
       </div>
@@ -446,6 +470,16 @@ onUnmounted(() => {
 
 .vue-flow__node.selected .vue-flow__handle {
   background: #2563eb;
+}
+
+/* 运行失败的节点：整个节点的边框变红，选中时也保持红色 */
+.vue-flow__node:has(.wf-node-failed) {
+  border-color: #ef4444 !important;
+}
+
+/* 保存时发现的、运行时会被拒绝的节点：黄色边框，与运行失败区分开 */
+.vue-flow__node:has(.wf-node-warning) {
+  border-color: #eab308 !important;
 }
 
 .vue-flow__edge.selected .vue-flow__edge-path {

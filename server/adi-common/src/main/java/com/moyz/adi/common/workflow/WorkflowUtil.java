@@ -21,6 +21,7 @@ import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 import dev.langchain4j.model.output.TokenUsage;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -90,7 +91,7 @@ public class WorkflowUtil {
         ChatRequest request = ChatRequest.builder()
                 .messages(msgs)
                 .build();
-        streamingLLM.chat(request, streamingGenerator.handler());
+        streamingLLM.chat(request, new NodeFailureAwareHandler(wfState, node, streamingGenerator.handler()));
         wfState.getNodeToStreamingGenerator().put(node.getUuid(), streamingGenerator);
 //LLM returned chunks are stored in blocking queue, not processed here, handled by WorkflowEngine
         //LLM返回的chunk存放在阻塞队列中，此处不做处理，交由WorkflowEngine统一处理
@@ -158,6 +159,35 @@ public class WorkflowUtil {
             SpringUtil.getBean(LLMCallRecordService.class).saveAsync(record);
         } catch (Exception e) {
             log.error("Failed to save LLM call record for workflow node", e);
+        }
+    }
+
+    /**
+     * 节点流式调用的回调包装：模型报错时先把出错的节点记到工作流状态上，再交给生成器自己的回调；
+     * 生成器回调没有实现的方法保持接口默认行为。
+     * <p>
+     * Wraps the callback of a node's streaming call: when the model reports an error, the failed
+     * node is recorded on the workflow state before the generator's own callback runs. Callback
+     * methods the generator does not implement fall back to the interface defaults.
+     * </p>
+     */
+    record NodeFailureAwareHandler(WfState wfState, WorkflowNode node, StreamingChatResponseHandler delegate)
+            implements StreamingChatResponseHandler {
+
+        @Override
+        public void onPartialResponse(String partialResponse) {
+            delegate.onPartialResponse(partialResponse);
+        }
+
+        @Override
+        public void onCompleteResponse(ChatResponse completeResponse) {
+            delegate.onCompleteResponse(completeResponse);
+        }
+
+        @Override
+        public void onError(Throwable error) {
+            wfState.recordStreamingFailure(node, error);
+            delegate.onError(error);
         }
     }
 }

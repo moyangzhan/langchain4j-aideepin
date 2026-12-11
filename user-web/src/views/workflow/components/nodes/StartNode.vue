@@ -2,6 +2,7 @@
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import CommonNodeHeader from '../CommonNodeHeader.vue'
+import CommonNodeFooter from '../CommonNodeFooter.vue'
 import { SvgIcon } from '@/components/common'
 
 defineProps<NodeProps>()
@@ -28,5 +29,6 @@ defineProps<NodeProps>()
         </div>
       </div>
     </div>
+    <CommonNodeFooter :wf-node="data" />
   </div>
 </template>
