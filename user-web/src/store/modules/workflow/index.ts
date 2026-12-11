@@ -18,6 +18,7 @@ export const useWfStore = defineStore('wf-store', {
       loadingPublicWorkflows: false,
       wfUuidToWfRuntimeLoading: new Map<string, boolean>(), // is loading workflow instances
       wfUuidToWfRuntimes: new Map<string, Workflow.WorkflowRuntime[]>(),
+      wfUuidToNodeErrors: new Map<string, Map<string, Workflow.WorkflowNodeError>>(),
       operators: [],
       submitting: false,
     }
@@ -113,6 +114,16 @@ export const useWfStore = defineStore('wf-store', {
           console.log(`runtimeNode not found: ${runtimeNodeUuid}`)
 
         return runtimeNode
+      }
+    },
+    getNodeError(state: Workflow.WorkflowState) {
+      return (wfUuid: string, nodeUuid: string) => {
+        return state.wfUuidToNodeErrors.get(wfUuid)?.get(nodeUuid)?.reason || ''
+      }
+    },
+    getNodeErrorLevel(state: Workflow.WorkflowState) {
+      return (wfUuid: string, nodeUuid: string) => {
+        return state.wfUuidToNodeErrors.get(wfUuid)?.get(nodeUuid)?.level || ''
       }
     },
   },
@@ -445,6 +456,22 @@ export const useWfStore = defineStore('wf-store', {
     },
     clearWfRuntimes(wfUuid: string) {
       this.wfUuidToWfRuntimes.set(wfUuid, [])
+    },
+    markNodeFailed(wfUuid: string, nodeUuid: string, reason: string) {
+      this._setNodeIssue(wfUuid, nodeUuid, reason, 'error')
+    },
+    markNodeWarnings(wfUuid: string, nodeUuids: Map<string, string>) {
+      nodeUuids.forEach((reason, nodeUuid) => {
+        this._setNodeIssue(wfUuid, nodeUuid, reason, 'warning')
+      })
+    },
+    clearNodeErrors(wfUuid: string) {
+      this.wfUuidToNodeErrors.delete(wfUuid)
+    },
+    _setNodeIssue(wfUuid: string, nodeUuid: string, reason: string, level: Workflow.WorkflowNodeErrorLevel) {
+      if (!this.wfUuidToNodeErrors.has(wfUuid))
+        this.wfUuidToNodeErrors.set(wfUuid, new Map<string, Workflow.WorkflowNodeError>())
+      this.wfUuidToNodeErrors.get(wfUuid)?.set(nodeUuid, { reason, level })
     },
     deleteNode(wfUuid: string, nodeUuid: string) {
       // Delete node

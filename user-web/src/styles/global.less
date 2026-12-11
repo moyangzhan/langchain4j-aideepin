@@ -8,3 +8,9 @@ body {
 	padding-bottom: constant(safe-area-inset-bottom);
 	padding-bottom: env(safe-area-inset-bottom);
 }
+
+// warning 类消息整体带黄框与浅黄底，让图标也落在框内
+.n-message.n-message--warning-type {
+	--n-color: #fefce8;
+	border: 1px solid #fde047;
+}

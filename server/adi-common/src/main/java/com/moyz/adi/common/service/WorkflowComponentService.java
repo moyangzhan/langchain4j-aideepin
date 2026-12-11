@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
+import com.moyz.adi.common.base.ThreadContext;
 import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.dto.workflow.WfComponentReq;
 import com.moyz.adi.common.dto.workflow.WfComponentSearchReq;
@@ -14,7 +15,9 @@ import com.moyz.adi.common.searchengine.SearchEngineServiceContext;
 import com.moyz.adi.common.mapper.WorkflowComponentMapper;
 import com.moyz.adi.common.util.PrivilegeUtil;
 import com.moyz.adi.common.util.UuidUtil;
+import com.moyz.adi.common.workflow.WfComponentConfigs;
 import com.moyz.adi.common.workflow.WfComponentNameEnum;
+import tools.jackson.databind.node.ObjectNode;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -38,6 +41,15 @@ public class WorkflowComponentService extends ServiceImpl<WorkflowComponentMappe
     @Resource
     private WorkflowComponentService self;
 
+    /**
+     * 新增或更新组件；componentConfig 由管理员维护，HTTP 请求组件的 acl_ 键会被校验并补齐默认值，
+     * 更新时未传 componentConfig 则保留库中原值。
+     * <p>
+     * Adds or updates a component; componentConfig is maintained by administrators, the acl_ keys of the
+     * HTTP request component are validated and completed with defaults, and an update that carries no
+     * componentConfig keeps the stored value.
+     * </p>
+     */
     @CacheEvict(cacheNames = {WORKFLOW_COMPONENTS, WORKFLOW_COMPONENT_START_KEY})
     public WorkflowComponent addOrUpdate(WfComponentReq req) {
         WorkflowComponent wfComponent;
@@ -52,13 +64,17 @@ public class WorkflowComponentService extends ServiceImpl<WorkflowComponentMappe
             update.setRemark(req.getRemark());
             update.setIsEnable(req.getIsEnable());
             update.setDisplayOrder(req.getDisplayOrder());
+            update.setComponentConfig(null == req.getComponentConfig() ? wfComponent.getComponentConfig()
+                    : WfComponentConfigs.normalizeForSave(req.getName(), req.getComponentConfig()));
             this.baseMapper.updateById(update);
 
             return update;
         } else {
+            ObjectNode componentConfig = WfComponentConfigs.normalizeForSave(req.getName(), req.getComponentConfig());
             wfComponent = new WorkflowComponent();
             BeanUtils.copyProperties(req, wfComponent, "id", "uuid");
             wfComponent.setUuid(UuidUtil.createShort());
+            wfComponent.setComponentConfig(componentConfig);
             this.baseMapper.insert(wfComponent);
 
             return wfComponent;
@@ -84,13 +100,21 @@ public class WorkflowComponentService extends ServiceImpl<WorkflowComponentMappe
         }
     }
 
+    /**
+     * 分页搜索组件，返回的 componentConfig 已补齐默认值。
+     * <p>
+     * Searches components by page; the returned componentConfig carries defaults filled in.
+     * </p>
+     */
     public Page<WorkflowComponent> search(WfComponentSearchReq searchReq, Integer currentPage, Integer pageSize) {
         LambdaQueryWrapper<WorkflowComponent> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(WorkflowComponent::getIsDeleted, false);
         wrapper.eq(null != searchReq.getIsEnable(), WorkflowComponent::getIsEnable, searchReq.getIsEnable());
         wrapper.like(StringUtils.isNotBlank(searchReq.getTitle()), WorkflowComponent::getTitle, searchReq.getTitle());
         wrapper.orderByAsc(List.of(WorkflowComponent::getDisplayOrder, WorkflowComponent::getId));
-        return baseMapper.selectPage(new Page<>(currentPage, pageSize), wrapper);
+        Page<WorkflowComponent> page = baseMapper.selectPage(new Page<>(currentPage, pageSize), wrapper);
+        page.setRecords(page.getRecords().stream().map(component -> copyForDisplay(component, true)).toList());
+        return page;
     }
 
     @Cacheable(cacheNames = WORKFLOW_COMPONENTS)
@@ -111,6 +135,28 @@ public class WorkflowComponentService extends ServiceImpl<WorkflowComponentMappe
                     .toList();
         }
         return components;
+    }
+
+    /**
+     * 返回当前调用方可见的组件列表；登录用户拿到补齐默认值后的 componentConfig，
+     * 未登录访客的列表不含 componentConfig。
+     * <p>
+     * Returns the components visible to the caller; a logged-in user gets the componentConfig with
+     * defaults filled in, an anonymous visitor gets a list without componentConfig.
+     * </p>
+     */
+    public List<WorkflowComponent> listForCurrentUser() {
+        boolean loggedIn = null != ThreadContext.getCurrentUser();
+        return listAvailable().stream()
+                .map(component -> copyForDisplay(component, loggedIn))
+                .toList();
+    }
+
+    private static WorkflowComponent copyForDisplay(WorkflowComponent source, boolean includeComponentConfig) {
+        WorkflowComponent copy = new WorkflowComponent();
+        BeanUtils.copyProperties(source, copy);
+        copy.setComponentConfig(includeComponentConfig ? WfComponentConfigs.withDefaults(source.getName(), source.getComponentConfig()) : null);
+        return copy;
     }
 
     @Cacheable(cacheNames = WORKFLOW_COMPONENT_START_KEY)

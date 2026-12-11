@@ -2,9 +2,12 @@ package com.moyz.adi.common.entity;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.moyz.adi.common.base.ObjectNodeTypeHandler;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.apache.ibatis.type.JdbcType;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.Serial;
 
@@ -34,4 +37,8 @@ public class WorkflowComponent extends BaseEntity {
 
     @TableField("is_enable")
     private Boolean isEnable;
+
+    @Schema(title = "配置 | Config")
+    @TableField(value = "component_config", jdbcType = JdbcType.JAVA_OBJECT, typeHandler = ObjectNodeTypeHandler.class)
+    private ObjectNode componentConfig;
 }

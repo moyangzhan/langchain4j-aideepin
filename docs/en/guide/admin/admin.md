@@ -95,6 +95,36 @@ Register / maintain MCP services. Edit form:
 ## Workflow Orchestration
 
 - **Components**: maintain canvas node components. Name hints: "1. The name is the component's unique identifier and cannot change after saving" / "2. Letters only (a-z, A-Z), no spaces"; display order: "components' order in the designer, ascending"; Start/End cannot be disabled or deleted;
+  - The **config** of `HttpRequest` (`component_config`, a JSON object) controls what the HTTP request node may access. Access-control keys start with `acl_`; any other key is stored untouched. The defaults, which the editor shows filled in:
+
+    ```json
+    {"acl_request_scope":"public","acl_allow_protocols":["http","https"],"acl_allow_hosts":[],"acl_allow_ports":[],"acl_deny_hosts":[],"acl_deny_ports":[]}
+    ```
+
+    Each request is checked in order and the first match decides:
+
+    1. protocol not in `acl_allow_protocols` → denied;
+    2. port in `acl_deny_ports`, or host in `acl_deny_hosts` → denied;
+    3. host in `acl_allow_hosts` and `acl_allow_ports` is empty or lists the port → allowed;
+    4. `acl_request_scope` decides: `public` (default) allows public addresses only, `private` allows non-public addresses only, `all` allows everything, `none` allows nothing.
+
+    `acl_allow_hosts` and `acl_deny_hosts` accept 4 forms:
+
+    - `example.com`: matches this domain only;
+    - `.example.com`: matches this domain and all its subdomains;
+    - `10.0.0.1`: a single IP address;
+    - `10.0.0.0/8`: a CIDR block covering `10.0.0.0` to `10.255.255.255`.
+
+    The first two forms match the host name in the URL, the last two match the resolved addresses.
+
+    Note:
+
+    - a name-based entry does not catch a request that uses the IP address instead;
+    - for a block entry, every address the host name resolves to must fall inside it before the target is allowed, while the deny lists reject as soon as any single address matches.
+
+    `acl_allow_ports` needs a non-empty `acl_allow_hosts`. For example, `"acl_request_scope":"private"` keeps the node inside the intranet, and `"acl_allow_hosts":["api.example.com"],"acl_allow_ports":[443]` opens one public API on top of the default rules.
+
+    The check also runs on the resolved addresses and again on every redirect hop, so DNS rebinding and redirects cannot bypass it. A refused request fails the workflow run and names the node, the refused address and the reason. When a user saves a workflow, HTTP request nodes that a name-based rule (protocol, port or deny list) will refuse are pointed out in a message, without blocking the save. Users see the effective rules in the read-only **Access Rules** section of the node.
 - **Flows**: all workflows' title, public flag, enabled flag, creator; edit / toggle / delete.
 
 ## Token Monitoring

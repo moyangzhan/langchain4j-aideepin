@@ -17,6 +17,7 @@ import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.WorkflowMapper;
 import com.moyz.adi.common.util.*;
 import com.moyz.adi.common.workflow.WfComponentNameEnum;
+import com.moyz.adi.common.workflow.WfNodeWarnings;
 import com.moyz.adi.common.workflow.def.WfNodeParamRef;
 import com.moyz.adi.common.workflow.node.classifier.ClassifierNodeConfig;
 import com.moyz.adi.common.workflow.node.switcher.SwitcherCase;
@@ -194,7 +195,9 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         workflowEdgeService.deleteEdges(workflowId, req.getDeleteEdges());
 
         Workflow workflow2 = getOrThrow(req.getUuid());
-        return changeWorkflowToDTO(workflow2);
+        WorkflowResp workflowResp = changeWorkflowToDTO(workflow2);
+        workflowResp.setWarnings(WfNodeWarnings.checkAll(workflowResp.getNodes(), workflowComponentService.getAllEnable()));
+        return workflowResp;
     }
 
     public Workflow getByUuid(String uuid) {

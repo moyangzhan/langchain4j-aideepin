@@ -28,7 +28,7 @@
       :show-icon="false"
       preset="dialog"
       :title="editFormParams.label"
-      class="min-w-[500px]"
+      style="width: 800px; max-width: 95vw"
     >
       <n-form
         :model="editFormParams"
@@ -36,7 +36,8 @@
         ref="formRef"
         label-placement="left"
         :label-width="100"
-        class="py-4"
+        class="py-4 pr-4"
+        style="overflow-y: auto; overflow-x: hidden; max-height: calc(100vh - 220px)"
       >
         <n-form-item :label="t('common.name')" path="name">
           <div class="flex flex-col flex-grow">
@@ -71,6 +72,48 @@
             v-model:value="editFormParams.remark"
           />
         </n-form-item>
+        <n-form-item :label="t('workflow.componentConfig')" path="componentConfig">
+          <div class="flex flex-col flex-grow">
+            <JsonEditorVue
+              v-model="editFormParams.componentConfig"
+              :main-menu-bar="false"
+              :mode="Mode.text"
+              style="width: 100%; height: 260px"
+            />
+            <template v-if="editFormParams.name === 'HttpRequest'">
+              <div class="text-sm italic text-gray-400">
+                {{ t('workflow.componentConfigTip1') }}
+              </div>
+              <div class="mt-2 text-sm italic text-gray-400">
+                {{ t('workflow.componentConfigRuleLabel') }}
+              </div>
+              <ol class="ml-5 list-decimal text-sm italic text-gray-400">
+                <li v-for="item in tList('workflow.componentConfigRuleItems')" :key="item">
+                  {{ item }}
+                </li>
+              </ol>
+              <div class="mt-2 text-sm italic text-gray-400">
+                {{ t('workflow.componentConfigHostLabel') }}
+              </div>
+              <ul class="ml-5 list-disc text-sm italic text-gray-400">
+                <li v-for="item in tList('workflow.componentConfigHostItems')" :key="item">
+                  {{ item }}
+                </li>
+              </ul>
+              <div class="text-sm italic text-gray-400">
+                {{ t('workflow.componentConfigHostMatch') }}
+              </div>
+              <div class="mt-2 text-sm italic text-gray-400">
+                {{ t('workflow.componentConfigNoteLabel') }}
+              </div>
+              <ul class="ml-5 list-disc text-sm italic text-gray-400">
+                <li v-for="item in tList('workflow.componentConfigNoteItems')" :key="item">
+                  {{ item }}
+                </li>
+              </ul>
+            </template>
+          </div>
+        </n-form-item>
       </n-form>
       <template #action>
         <n-space>
@@ -93,7 +136,12 @@
   import { PlusOutlined } from '@vicons/antd'
   import { type FormRules } from 'naive-ui'
   import { useDialog } from 'naive-ui'
-  import { t } from '@/locales'
+  import { t, tList } from '@/locales'
+  import JsonEditorVue from 'json-editor-vue'
+
+  enum Mode {
+    text = 'text',
+  }
 
   const columns = getColumns()
 
@@ -155,6 +203,7 @@
     remark: '',
     displayOrder: 0,
     isEnable: false,
+    componentConfig: {} as Record<string, unknown> | string,
   })
 
   const actionColumn = reactive({
@@ -231,6 +280,22 @@
     editFormParams.title = ''
     editFormParams.remark = ''
     editFormParams.isEnable = false
+    editFormParams.componentConfig = {}
+  }
+
+  function parsedConfig(): Record<string, unknown> | null {
+    const value = editFormParams.componentConfig
+    let parsed: unknown = value
+    if (typeof value === 'string') {
+      try {
+        parsed = value.trim() ? JSON.parse(value) : {}
+      } catch {
+        return null
+      }
+    }
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null
   }
 
   const loadDataTable = async (res) => {
@@ -248,11 +313,19 @@
 
   function confirmEditForm(e) {
     e.preventDefault()
+    const componentConfig = parsedConfig()
+    if (null === componentConfig) {
+      window['$message'].error(t('workflow.componentConfigInvalid'))
+      return
+    }
     formBtnLoading.value = true
     formRef.value.validate(async (errors) => {
       try {
         if (!errors) {
-          const { success } = await workflowApi.componentAddOrUpdate(editFormParams)
+          const { success } = await workflowApi.componentAddOrUpdate({
+            ...editFormParams,
+            componentConfig,
+          })
           if (success) {
             window['$message'].success(
               editFormParams.isEdit ? t('common.editSuccess') : t('common.createSuccess')
@@ -277,6 +350,9 @@
   function handleEdit(record: Recordable) {
     showEditModal.value = true
     Object.assign(editFormParams, record)
+    editFormParams.componentConfig = record.componentConfig
+      ? JSON.parse(JSON.stringify(record.componentConfig))
+      : {}
     editFormParams.label = t('common.edit')
     editFormParams.isEdit = true
   }

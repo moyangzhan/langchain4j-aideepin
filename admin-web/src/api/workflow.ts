@@ -14,6 +14,7 @@ function componentAddOrUpdate(data: {
   remark: string
   displayOrder: number
   isEnable: boolean
+  componentConfig?: Record<string, unknown> | null
 }) {
   return http.request({
     url: '/admin/workflow/component/addOrUpdate',

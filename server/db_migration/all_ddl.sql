@@ -1194,6 +1194,7 @@ create table adi_workflow_component
     remark        text         default ''                not null,
     display_order int          default 0                 not null,
     is_enable     boolean      default false             not null,
+    component_config jsonb     default '{}'              not null,
     create_time   timestamp    default CURRENT_TIMESTAMP not null,
     update_time   timestamp    default CURRENT_TIMESTAMP not null,
     is_deleted    boolean      default false             not null,

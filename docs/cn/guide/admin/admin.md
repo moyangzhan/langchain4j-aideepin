@@ -95,6 +95,36 @@
 ## 流程编排
 
 - **基础组件**：维护画布节点组件。名称字段下方提示：「1. 名称是组件的唯一标识，保存后不可修改」「2. 仅限英文字母（a-z、A-Z），不能有空格」；排列顺序提示「组件在工作流设计器中的显示顺序，由小到大排列」；Start / End 组件不可禁用、不可删除；
+  - `HttpRequest` 组件的**配置**（component_config，JSON 对象）控制 HTTP 请求节点可以访问的目标。访问控制相关的键以 `acl_` 开头，其他键原样保存。默认值如下，编辑器中会显示为已填入：
+
+    ```json
+    {"acl_request_scope":"public","acl_allow_protocols":["http","https"],"acl_allow_hosts":[],"acl_allow_ports":[],"acl_deny_hosts":[],"acl_deny_ports":[]}
+    ```
+
+    每个请求按顺序判定，命中即停：
+
+    1. 协议不在 `acl_allow_protocols` 内 → 拒绝；
+    2. 端口在 `acl_deny_ports` 内，或主机在 `acl_deny_hosts` 内 → 拒绝；
+    3. 主机在 `acl_allow_hosts` 内，且 `acl_allow_ports` 为空或包含该端口 → 放行；
+    4. 由 `acl_request_scope` 决定：`public`（默认）只放行公网地址，`private` 只放行非公网地址，`all` 全部放行，`none` 全部拒绝。
+
+    `acl_allow_hosts`、`acl_deny_hosts` 的条目支持 4 种写法：
+
+    - `example.com`：只匹配这个域名本身；
+    - `.example.com`：匹配这个域名及其所有子域名；
+    - `10.0.0.1`：单个 IP 地址；
+    - `10.0.0.0/8`：CIDR 网段，覆盖 `10.0.0.0` 到 `10.255.255.255`。
+
+    前两种按 URL 里的主机名匹配，后两种按解析出的实际地址匹配。
+
+    注意：
+
+    - 按域名写的条目，请求里直接写 IP 匹配不到；
+    - 按网段写的条目，主机名解析出的每个地址都要落在允许范围内才放行，拒绝列表则任一地址命中即拒绝。
+
+    `acl_allow_ports` 必须搭配非空的 `acl_allow_hosts`。例如 `"acl_request_scope":"private"` 让节点只能访问内网，`"acl_allow_hosts":["api.example.com"],"acl_allow_ports":[443]` 在默认规则之上额外放行一个公网 API。
+
+    解析出的实际地址和重定向的每一跳都会再检查一次，域名重绑定和重定向都绕不过访问控制。请求被拒绝时本次运行失败，提示会写明节点、被拒绝的地址和原因。用户保存工作流时，不需要域名解析就能判定的拒绝（协议、端口或拒绝列表）会在保存后提示对应的 HTTP 请求节点，不影响保存。用户可以在节点只读的**访问限制**区块中查看生效的规则。
 - **流程列表**：全部工作流的标题、是否公开、是否启用、创建用户；可编辑 / 启停 / 删除。
 
 ## Token 监控

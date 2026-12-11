@@ -1,5 +1,5 @@
 <script setup lang='ts'>
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { NButton, NLayout, NLayoutContent, NLayoutSider, NModal, NTooltip, useMessage } from 'naive-ui'
 import type { Edge, Node, NodeChange } from '@vue-flow/core'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
@@ -219,8 +219,16 @@ async function onSave() {
 
   submitting.value = true
   try {
-    const { data: updatedWorkflow } = await api.workflowUpdate(props.workflow)
-    ms.success(t('common.saveSuccessTip'))
+    const { data: updatedWorkflow } = await api.workflowUpdate<Workflow.WorkflowUpdateResp>(props.workflow)
+    wfStore.clearNodeErrors(props.workflow.uuid)
+    if (updatedWorkflow.warnings?.length) {
+      wfStore.markNodeWarnings(props.workflow.uuid, new Map(
+        updatedWorkflow.warnings.map(warning => [warning.nodeUuid, `${warning.target} — ${warning.reason}`]),
+      ))
+      showRefusedNodes(updatedWorkflow.warnings)
+    } else {
+      ms.success(t('common.saveSuccessTip'))
+    }
     // 只需要更新新增节点和边的id
     wfStore.updateNodesAndEdgesId(props.workflow.uuid, updatedWorkflow)
   } catch (e) {
@@ -228,6 +236,18 @@ async function onSave() {
   } finally {
     submitting.value = false
   }
+}
+
+function showRefusedNodes(warnings: Workflow.WorkflowNodeWarning[]) {
+  ms.warning(
+    () => h('div', [
+      h('div', { class: 'text-base font-bold mb-1' }, t('workflow.refusedNodesAfterSave')),
+      h('div', { class: 'mb-2' }, t('workflow.refusedNodesAfterSaveDetail')),
+      ...warnings.map(warning => h('div', { class: 'break-all' },
+        t('workflow.refusedNodeLine', [warning.nodeTitle, warning.target, warning.reason]))),
+    ]),
+    { duration: 10000, closable: true },
+  )
 }
 
 onMounted(() => {

@@ -17,6 +17,14 @@ public class WorkflowResp {
     private String userName;
     private List<WfNodeDto> nodes;
     private List<WfEdgeReq> edges;
+
+    /**
+     * 保存后运行时会被访问控制拒绝的节点，仅保存接口返回。
+     * <p>
+     * Nodes that the access control will refuse at run time, returned by the save endpoint only.
+     * </p>
+     */
+    private List<WfNodeWarning> warnings;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 }

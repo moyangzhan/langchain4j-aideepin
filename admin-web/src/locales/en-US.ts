@@ -237,6 +237,32 @@ export default {
     createBy: 'Created By',
     note: 'Note',
     componentTitlePlaceholder: 'Enter name',
+    componentConfig: 'Config',
+    componentConfigInvalid: 'Config must be a JSON object',
+    componentConfigTip1:
+      'Keys starting with acl_ configure what the HTTP request node can access; other keys are stored as entered',
+    componentConfigRuleLabel:
+      'The HttpRequest component checks each request in order and stops at the first match:',
+    componentConfigRuleItems: [
+      'protocol not in acl_allow_protocols: denied;',
+      'port in acl_deny_ports, or host in acl_deny_hosts: denied;',
+      'host in acl_allow_hosts, and acl_allow_ports is empty or contains the port: allowed;',
+      'acl_request_scope decides: public allows public addresses only, private allows non-public addresses only, all allows everything, none allows nothing',
+    ],
+    componentConfigHostLabel: 'acl_allow_hosts and acl_deny_hosts accept 4 forms:',
+    componentConfigHostItems: [
+      'example.com: matches this domain only',
+      '.example.com: matches this domain and all its subdomains',
+      '10.0.0.1: a single IP address',
+      '10.0.0.0/8: a CIDR block covering 10.0.0.0 to 10.255.255.255',
+    ],
+    componentConfigHostMatch:
+      'The first two forms match the host name in the URL, the last two match the resolved addresses',
+    componentConfigNoteLabel: 'Note:',
+    componentConfigNoteItems: [
+      'a name-based entry does not catch a request that uses the IP address instead;',
+      'for a block entry, every address the host name resolves to must fall inside it before the target is allowed, while the deny lists reject as soon as any single address matches.',
+    ],
   },
   mcp: {
     title: 'MCP Management',

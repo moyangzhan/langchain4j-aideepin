@@ -10,6 +10,7 @@ export interface ComponentData {
   createTime: string
   updateTime: string
   isEnable: boolean
+  componentConfig?: Record<string, unknown>
 }
 
 export function getColumns(): BasicColumn<ComponentData>[] {

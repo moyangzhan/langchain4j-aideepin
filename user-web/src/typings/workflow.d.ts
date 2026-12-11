@@ -1,6 +1,16 @@
 declare namespace Workflow {
   import type { Node, Edge } from '@vue-flow/core'
 
+  interface ComponentConfig {
+    acl_request_scope?: 'all' | 'public' | 'private' | 'none'
+    acl_allow_protocols?: string[]
+    acl_allow_hosts?: string[]
+    acl_allow_ports?: number[]
+    acl_deny_hosts?: string[]
+    acl_deny_ports?: number[]
+    [key: string]: unknown
+  }
+
   interface WorkflowComponent {
     id: string
     uuid: string
@@ -9,6 +19,7 @@ declare namespace Workflow {
     remark: string
     displayOrder: number
     isEnable: boolean
+    componentConfig?: ComponentConfig
   }
 
   interface WorkflowNode {
@@ -67,6 +78,18 @@ declare namespace Workflow {
     deleteEdges: string[]
   }
 
+  interface WorkflowNodeWarning {
+    nodeUuid: string
+    nodeTitle: string
+    target: string
+    reason: string
+  }
+
+  // 保存工作流的返回结果，warnings 是运行时会被访问控制拒绝的节点
+  interface WorkflowUpdateResp extends WorkflowInfo {
+    warnings?: WorkflowNodeWarning[]
+  }
+
   // 工作流运行时信息
   interface WorkflowRuntime {
     id: string
@@ -107,6 +130,16 @@ declare namespace Workflow {
     wfRuntimeUuid: string
     nodeUuid: string
     nodeTitle: string
+    // 本次运行中该节点的失败原因，只在实时运行的推送里出现
+    error?: string
+  }
+
+  // 节点标记的级别：error 是运行时失败，warning 是保存时发现的运行时会被拒绝的问题
+  type WorkflowNodeErrorLevel = 'error' | 'warning'
+
+  interface WorkflowNodeError {
+    reason: string
+    level: WorkflowNodeErrorLevel
   }
 
   // Runtime-level aggregated metrics snapshot (terminal): tokens from LLM-typed nodes, total duration
@@ -195,6 +228,8 @@ declare namespace Workflow {
     loadingPublicWorkflows: boolean,
     wfUuidToWfRuntimeLoading: Map<string, boolean>
     wfUuidToWfRuntimes: Map<string, WorkflowRuntime[]>
+    // 有问题的节点：工作流 uuid -> 节点 uuid -> 原因与级别；下次运行或保存时清除
+    wfUuidToNodeErrors: Map<string, Map<string, WorkflowNodeError>>
     operators: Operator[]
     submitting: boolean
   }

@@ -150,6 +150,10 @@ Composes text from a template with `{var}`, `{input}`.
 
 Timeout (s), retries, headers (+add), params (+add), Content-Type; **Strip HTML** tooltip (translated): "Turn it on if the response is HTML and only the main content is needed."; output variables: `status_code` (HTTP status code), `output` (response body).
 
+**Access rules**: a read-only, collapsed section showing what the node may reach. By default the node can only call `http`/`https` on public addresses; loopback, intranet, link-local and other non-public addresses are refused, and so is every redirect hop that leads to one. A refused request fails the run; the error names the node, the refused address and the reason, for example `Node "Call the intranet API": The HTTP request node is not allowed to access http://10.0.0.5: it resolves to the non-public address 10.0.0.5, and only public addresses are allowed`. Administrators can relax or tighten the rules for a deployment through the **Properties** of the `HttpRequest` basic component in the admin console.
+
+When you save a workflow, HTTP request nodes whose address is already refused by a rule that needs no name resolution — the protocol, the port or the deny list — are pointed out in a message, so you can fix them and save again. The message does not block the save, and it cannot see refusals that depend on where a name resolves or on where a redirect leads; those still show when the node runs.
+
 #### Email
 
 Sender (system / custom); custom: SMTP server (e.g. smtp.exmail.qq.com), port, sender name / email / password; recipients (required, comma-separated), cc, subject (required), body (required, variables allowed).
