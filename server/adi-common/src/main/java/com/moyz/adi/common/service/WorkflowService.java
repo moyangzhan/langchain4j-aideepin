@@ -94,7 +94,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
     }
 
     private WorkflowResp doCopy(String wfUuid) {
-        Workflow sourceWorkflow = getOrThrow(wfUuid);
+        Workflow sourceWorkflow = getUsableOrThrow(ThreadContext.getCurrentUser(), wfUuid);
         Workflow newWorkflow = new Workflow();
         newWorkflow.setUuid(UuidUtil.createShort());
         newWorkflow.setTitle(sourceWorkflow.getTitle() + "-copy");
@@ -181,7 +181,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
                 .set(Workflow::getRemark, remark)
                 .set(null != isPublic, Workflow::getIsPublic, isPublic)
                 .update();
-        Workflow workflow = getOrThrow(wfUuid);
+        Workflow workflow = PrivilegeUtil.checkAndGetByUuid(wfUuid, this.query(), ErrorEnum.A_WF_NOT_FOUND);
         return changeWorkflowToDTO(workflow);
     }
 
@@ -208,21 +208,58 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
                 .one();
     }
 
-    public WorkflowResp getDtoByUuid(String uuid) {
-        Workflow wf = ChainWrappers.lambdaQueryChain(baseMapper)
-                .eq(Workflow::getUuid, uuid)
-                .eq(Workflow::getIsDeleted, false)
-                .last("limit 1")
-                .one();
-        return changeWorkflowToDTO(wf);
-    }
-
     public Workflow getOrThrow(String uuid) {
         Workflow workflow = ChainWrappers.lambdaQueryChain(baseMapper)
                 .eq(Workflow::getUuid, uuid)
                 .eq(Workflow::getIsDeleted, false)
                 .last("limit 1")
                 .one();
+        if (null == workflow) {
+            throw new BaseException(ErrorEnum.A_WF_NOT_FOUND);
+        }
+        return workflow;
+    }
+
+    /**
+     * 判断用户能否使用某个工作流，按顺序判断，命中即停：
+     * 1. 管理员可用任何工作流
+     * 2. 创建者可用自己的
+     * 3. 其它用户只能用已公开的
+     * <p>
+     * Whether a user may use a workflow; the first match wins:
+     * 1. admins may use any workflow
+     * 2. the creator may use their own
+     * 3. anyone else may use it only when it is public
+     * </p>
+     */
+    public static boolean mayUse(User user, Workflow workflow) {
+        return Boolean.TRUE.equals(user.getIsAdmin())
+                || user.getId().equals(workflow.getUserId())
+                || Boolean.TRUE.equals(workflow.getIsPublic());
+    }
+
+    /**
+     * 按 uuid 取用户可用的工作流，不存在或不可用时返回 null。
+     * <p>
+     * Returns the workflow with the uuid when the user may use it, otherwise null.
+     * </p>
+     */
+    public Workflow getUsableByUuid(User user, String uuid) {
+        Workflow workflow = getByUuid(uuid);
+        return null != workflow && mayUse(user, workflow) ? workflow : null;
+    }
+
+    /**
+     * 按 uuid 取用户可用的工作流，不存在或不可用时抛出 {@link ErrorEnum#A_WF_NOT_FOUND}。
+     * 不可用和不存在使用相同的响应，不透露别人的工作流是否存在。
+     * <p>
+     * Returns the workflow with the uuid when the user may use it, otherwise throws
+     * {@link ErrorEnum#A_WF_NOT_FOUND}. A workflow the user may not use answers exactly like a
+     * missing one, so the existence of other users' workflows is not disclosed.
+     * </p>
+     */
+    public Workflow getUsableOrThrow(User user, String uuid) {
+        Workflow workflow = getUsableByUuid(user, uuid);
         if (null == workflow) {
             throw new BaseException(ErrorEnum.A_WF_NOT_FOUND);
         }

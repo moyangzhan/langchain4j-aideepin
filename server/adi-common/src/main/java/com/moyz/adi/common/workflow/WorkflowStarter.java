@@ -64,7 +64,7 @@ public class WorkflowStarter {
         }
         //START is sent by the async run (it carries the runtime payload); only register the emitter here
         sseManager.register(sseUuid, sseEmitter, user.getId());
-        Workflow workflow = workflowService.getByUuid(workflowUuid);
+        Workflow workflow = workflowService.getUsableByUuid(user, workflowUuid);
         if (null == workflow) {
             sseManager.sendErrorAndComplete(user.getId(), sseUuid, SpringUtil.getMessage(A_WF_NOT_FOUND.getInfo()));
             return sseEmitter;
@@ -107,7 +107,7 @@ public class WorkflowStarter {
      * Run a workflow in blocking mode, wait for completion and return the result.
      */
     public Map<String, Object> blocking(User user, String workflowUuid, List<ObjectNode> userInputs) {
-        Workflow workflow = workflowService.getByUuid(workflowUuid);
+        Workflow workflow = workflowService.getUsableByUuid(user, workflowUuid);
         if (null == workflow) {
             throw new BaseException(A_WF_NOT_FOUND);
         } else if (Boolean.FALSE.equals(workflow.getIsEnable())) {
