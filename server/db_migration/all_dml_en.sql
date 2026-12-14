@@ -512,3 +512,26 @@ A remote MCP service for live web search and page fetching, served from Keenable
 - **search_web_pages**: Search the web for current pages, optionally narrowed by site and publish date.
 - **fetch_page_content**: Read a URL as clean Markdown.',
         true);
+
+-- Floo, hosted Streamable HTTP service; each user supplies their own Floo API key (FLOO_KEY),
+-- bound to the Authorization header as "Bearer <key>" via the HTTP parameter binding fields
+insert into adi_mcp (uuid, title, transport_type, sse_url, sse_timeout, install_type, customized_param_definitions,
+                     website, remark, is_enable)
+values (replace(gen_random_uuid()::text, '-', ''), 'Floo', 'streamable_http',
+        'https://api.getfloo.com/mcp', 30, 'remote',
+        '[
+          {
+            "name": "FLOO_KEY",
+            "title": "Floo API key",
+            "require_encrypt": true,
+            "bind_type": "header",
+            "bind_name": "Authorization",
+            "bind_value_template": "Bearer {value}"
+          }
+        ]', 'https://getfloo.com',
+        '# Floo MCP
+
+Floo - build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP.
+
+Sign up at [getfloo.com](https://getfloo.com) and create an API key, then enter it as the FLOO_KEY parameter when configuring this service. The key is sent as an Authorization: Bearer header. See the [MCP guide](https://getfloo.com/docs/guides/mcp) for details.',
+        true);
