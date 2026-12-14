@@ -68,7 +68,7 @@ class WorkflowServiceSaveWarningTest {
         when(componentService.getAllEnable()).thenReturn(List.of(
                 component(HTTP_COMPONENT_ID, "HttpRequest",
                         "{\"acl_deny_hosts\":[\"evil.example.com\"],\"acl_deny_ports\":[9999]}")));
-        when(nodeService.listDtoByWfId(WORKFLOW_ID)).thenAnswer(invocation -> savedNodes);
+        when(nodeService.listDtoByWfId(WORKFLOW_ID, true)).thenAnswer(invocation -> savedNodes);
         when(edgeService.listDtoByWfId(WORKFLOW_ID)).thenReturn(List.of());
 
         service = new WorkflowService();

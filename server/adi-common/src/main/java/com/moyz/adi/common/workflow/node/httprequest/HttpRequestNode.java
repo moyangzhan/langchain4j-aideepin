@@ -28,6 +28,8 @@ import org.apache.http.impl.client.HttpClients;
 import org.apache.http.util.EntityUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.File;
@@ -48,6 +50,30 @@ public class HttpRequestNode extends AbstractWfNode {
     public HttpRequestNode(WorkflowComponent wfComponent, WorkflowNode node, WfState wfState, WfNodeState nodeState) {
         super(wfComponent, node, wfState, nodeState);
         state.setMetrics(new HttpRequestMetrics());
+    }
+
+    /**
+     * 把每个请求头的值置空，名字保留。
+     * <p>
+     * Sets every header value to an empty string and keeps the names.
+     * </p>
+     *
+     * @return 清掉过至少一个非空的值时 true / true when at least one non-empty value was cleared
+     */
+    public static boolean clearSensitiveValues(ObjectNode nodeConfig) {
+        if (!(nodeConfig.get("headers") instanceof ArrayNode headers)) {
+            return false;
+        }
+        boolean cleared = false;
+        for (JsonNode header : headers) {
+            if (header instanceof ObjectNode headerObject
+                    && headerObject.hasNonNull("value")
+                    && !headerObject.get("value").asText().isEmpty()) {
+                headerObject.put("value", "");
+                cleared = true;
+            }
+        }
+        return cleared;
     }
 
     /**

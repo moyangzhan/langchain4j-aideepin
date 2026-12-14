@@ -156,6 +156,9 @@ watch(() => wfStore.createOrEditWfUuid, (val) => {
               </template>
             </NSwitch>
           </NFormItem>
+          <div class="text-xs text-gray-400">
+            {{ t('workflow.isPublicTip') }}
+          </div>
           <div class="flex justify-end space-x-4">
             <NButton
               v-show="tmpWorkflow.uuid" type="primary" :loading="saving" :disabled="saving"

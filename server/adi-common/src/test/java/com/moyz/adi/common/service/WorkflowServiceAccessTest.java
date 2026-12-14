@@ -3,6 +3,7 @@ package com.moyz.adi.common.service;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.moyz.adi.common.base.ThreadContext;
 import com.moyz.adi.common.dto.workflow.WorkflowResp;
 import com.moyz.adi.common.entity.User;
@@ -16,14 +17,20 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.MessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -61,6 +68,8 @@ class WorkflowServiceAccessTest {
         nodeService = mock(WorkflowNodeService.class);
         RedisTemplateUtil redisTemplateUtil = mock(RedisTemplateUtil.class);
         when(redisTemplateUtil.lock(anyString(), anyString(), anyLong())).thenReturn(true);
+        when(nodeService.copyByWorkflowId(anyLong(), anyLong(), anyBoolean()))
+                .thenAnswer(invocation -> new WorkflowNodeService.CopyResult(List.of(), Map.of()));
         when(workflowMapper.insert(any(Workflow.class))).thenAnswer(invocation -> {
             invocation.<Workflow>getArgument(0).setId(COPY_ID);
             return 1;
@@ -93,7 +102,8 @@ class WorkflowServiceAccessTest {
 
         assertEquals(42L, copy.getUserId());
         verify(workflowMapper).insert(any(Workflow.class));
-        verify(nodeService).copyByWorkflowId(SOURCE_ID, COPY_ID);
+        verify(nodeService).copyByWorkflowId(SOURCE_ID, COPY_ID, true);
+        assertFalse(copy.getSensitiveValuesCleared());
     }
 
     @Test
@@ -116,7 +126,8 @@ class WorkflowServiceAccessTest {
         WorkflowResp copy = service.copy(WF_UUID);
 
         assertEquals(7L, copy.getUserId());
-        verify(nodeService).copyByWorkflowId(SOURCE_ID, COPY_ID);
+        verify(nodeService).copyByWorkflowId(SOURCE_ID, COPY_ID, false);
+        assertTrue(copy.getSensitiveValuesCleared());
     }
 
     @Test
@@ -127,7 +138,20 @@ class WorkflowServiceAccessTest {
         WorkflowResp copy = service.copy(WF_UUID);
 
         assertEquals(1L, copy.getUserId());
-        verify(nodeService).copyByWorkflowId(SOURCE_ID, COPY_ID);
+        verify(nodeService).copyByWorkflowId(SOURCE_ID, COPY_ID, true);
+        assertFalse(copy.getSensitiveValuesCleared());
+    }
+
+    @Test
+    void publicListingHandsOutNoCredentials() {
+        Page<Workflow> page = new Page<>(1, 10);
+        page.setRecords(List.of(workflow(42L, true)));
+        when(workflowMapper.selectPage(ArgumentMatchers.<Page<Workflow>>any(), any())).thenReturn(page);
+
+        service.searchPublic("", 1, 10);
+
+        verify(nodeService).listDtoByWfId(SOURCE_ID, false);
+        verify(nodeService, never()).listDtoByWfId(anyLong());
     }
 
     @Test

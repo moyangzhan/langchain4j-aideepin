@@ -20,6 +20,8 @@ import com.moyz.adi.common.util.UuidUtil;
 import com.moyz.adi.common.workflow.WfComponentNameEnum;
 import com.moyz.adi.common.workflow.WfNodeInputConfig;
 import com.moyz.adi.common.workflow.def.WfNodeIOText;
+import com.moyz.adi.common.workflow.node.httprequest.HttpRequestNode;
+import com.moyz.adi.common.workflow.node.mailsender.MailSendNode;
 import com.moyz.adi.common.workflow.node.mailsender.MailSendNodeConfig;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +33,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -49,11 +53,19 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
     }
 
     public List<WfNodeDto> listDtoByWfId(long workflowId) {
+        return listDtoByWfId(workflowId, true);
+    }
+
+    public List<WfNodeDto> listDtoByWfId(long workflowId, boolean includeSensitiveValues) {
         List<WorkflowNode> workflowNodeList = ChainWrappers.lambdaQueryChain(baseMapper)
                 .eq(WorkflowNode::getWorkflowId, workflowId)
                 .eq(WorkflowNode::getIsDeleted, false)
                 .list();
-        workflowNodeList.forEach(this::checkAndDecrypt);
+        if (includeSensitiveValues) {
+            workflowNodeList.forEach(this::checkAndDecrypt);
+        } else {
+            workflowNodeList.forEach(node -> node.setNodeConfig(withoutSensitiveValues(node).nodeConfig()));
+        }
         return MPPageUtil.convertToList(workflowNodeList, WfNodeDto.class, (source, target) -> {
             target.setInputConfig((ObjectNode) JsonUtil.classToJsonNode(source.getInputConfig()));
             return target;
@@ -80,18 +92,38 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
         return list;
     }
 
-    public List<WorkflowNode> copyByWorkflowId(long workflowId, long targetWorkflowId) {
-        List<WorkflowNode> result = new ArrayList<>();
-        self.listByWorkflowId(workflowId).forEach(node -> {
-            result.add(self.copyNode(targetWorkflowId, node));
-        });
-        return result;
+    /**
+     * 复制结果：副本里的节点，以及敏感信息被清空的节点，键是源 uuid、值是节点标题。
+     * <p>
+     * Result of a copy: the copied nodes, and the nodes whose sensitive values were cleared, keyed
+     * by source uuid with the node title as the value.
+     * </p>
+     */
+    public record CopyResult(List<WorkflowNode> nodes, Map<String, String> clearedSensitiveValues) {
     }
 
-    public WorkflowNode copyNode(Long targetWorkflowId, WorkflowNode sourceNode) {
+    public CopyResult copyByWorkflowId(long workflowId, long targetWorkflowId, boolean includeSensitiveValues) {
+        List<WorkflowNode> result = new ArrayList<>();
+        Map<String, String> clearedSensitiveValues = new HashMap<>();
+        ChainWrappers.lambdaQueryChain(baseMapper)
+                .eq(WorkflowNode::getWorkflowId, workflowId)
+                .eq(WorkflowNode::getIsDeleted, false)
+                .list()
+                .forEach(node -> result.add(copyNode(targetWorkflowId, node, includeSensitiveValues, clearedSensitiveValues)));
+        return new CopyResult(result, clearedSensitiveValues);
+    }
+
+    private WorkflowNode copyNode(Long targetWorkflowId, WorkflowNode sourceNode, boolean includeSensitiveValues, Map<String, String> clearedSensitiveValues) {
         WorkflowNode newNode = new WorkflowNode();
         BeanUtils.copyProperties(sourceNode, newNode, "id", "createTime", "updateTime");
         newNode.setWorkflowId(targetWorkflowId);
+        if (!includeSensitiveValues) {
+            SanitizedConfig sanitized = withoutSensitiveValues(sourceNode);
+            newNode.setNodeConfig(sanitized.nodeConfig());
+            if (sanitized.sensitiveValuesCleared()) {
+                clearedSensitiveValues.put(sourceNode.getUuid(), sourceNode.getTitle());
+            }
+        }
         baseMapper.insert(newNode);
 
         return ChainWrappers.lambdaQueryChain(baseMapper)
@@ -175,6 +207,63 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
                 workflowNode.setNodeConfig((ObjectNode) JsonUtil.classToJsonNode(mailSendNodeConfig));
             }
         }
+    }
+
+    /**
+     * 清空后的节点配置，以及是否真的清掉了敏感信息。
+     * <p>
+     * The cleared node config, and whether anything sensitive was actually cleared.
+     * </p>
+     */
+    private record SanitizedConfig(ObjectNode nodeConfig, boolean sensitiveValuesCleared) {
+    }
+
+    /**
+     * 返回去掉敏感信息的节点配置，入参不被修改。没有敏感信息的节点原样返回，组件已不存在的节点返回空的节点配置；
+     * 组件被停用的节点照样处理。
+     * <p>
+     * Returns a copy of a node config without its sensitive values; the argument is left untouched.
+     * A node with no sensitive values is returned as it is, and a node whose component no longer
+     * exists gets an empty node config. Nodes of a disabled component are handled too.
+     * </p>
+     */
+    private SanitizedConfig withoutSensitiveValues(WorkflowNode node) {
+        String componentName = componentName(node.getWorkflowComponentId());
+        if (null == componentName) {
+            return new SanitizedConfig(JsonUtil.createObjectNode(), false);
+        }
+        ObjectNode nodeConfig = null == node.getNodeConfig()
+                ? JsonUtil.createObjectNode()
+                : node.getNodeConfig().deepCopy();
+        WfComponentNameEnum name = WfComponentNameEnum.getByName(componentName);
+        if (null == name) {
+            return new SanitizedConfig(nodeConfig, false);
+        }
+        boolean cleared = switch (name) {
+            case MAIL_SEND -> MailSendNode.clearSensitiveValues(nodeConfig);
+            case HTTP_REQUEST -> HttpRequestNode.clearSensitiveValues(nodeConfig);
+            default -> false;
+        };
+        return new SanitizedConfig(nodeConfig, cleared);
+    }
+
+    /**
+     * 取节点对应的组件名称，组件被停用时也能取到；组件不存在时返回 null。
+     * <p>
+     * Returns the name of a node's component, disabled components included, or null when the
+     * component does not exist.
+     * </p>
+     */
+    private String componentName(Long componentId) {
+        WorkflowComponent component = workflowComponentService.getAllEnable().stream()
+                .filter(item -> item.getId().equals(componentId))
+                .findFirst()
+                .orElse(null);
+        if (null != component) {
+            return component.getName();
+        }
+        component = workflowComponentService.getById(componentId);
+        return null == component ? null : component.getName();
     }
 
     @Transactional

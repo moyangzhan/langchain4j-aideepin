@@ -79,7 +79,15 @@ function showEditView() {
 async function onCopy() {
   const { data: newWorkflow } = await api.workflowCopy(props.workflow.uuid)
   wfStore.appendWorkflows([newWorkflow], true)
-  ms.success(t('workflow.copySuccess'))
+  if (newWorkflow.warnings?.length) {
+    wfStore.markNodeWarnings(newWorkflow.uuid, new Map(
+      newWorkflow.warnings.map((warning: Workflow.WorkflowNodeWarning) => [warning.nodeUuid, warning.reason]),
+    ))
+  }
+  if (newWorkflow.sensitiveValuesCleared)
+    ms.warning(t('workflow.copyWithoutSensitiveValues'), { duration: 10000, closable: true })
+  else
+    ms.success(t('workflow.copySuccess'))
 }
 
 function handleSelect(key: string | number) {

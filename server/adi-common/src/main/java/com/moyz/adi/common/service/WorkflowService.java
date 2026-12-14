@@ -9,6 +9,7 @@ import com.moyz.adi.common.cosntant.RedisKeyConstant;
 import com.moyz.adi.common.dto.TmpNode;
 import com.moyz.adi.common.dto.workflow.WfEdgeReq;
 import com.moyz.adi.common.dto.workflow.WfNodeDto;
+import com.moyz.adi.common.dto.workflow.WfNodeWarning;
 import com.moyz.adi.common.dto.workflow.WorkflowResp;
 import com.moyz.adi.common.dto.workflow.WorkflowUpdateReq;
 import com.moyz.adi.common.entity.*;
@@ -94,7 +95,10 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
     }
 
     private WorkflowResp doCopy(String wfUuid) {
-        Workflow sourceWorkflow = getUsableOrThrow(ThreadContext.getCurrentUser(), wfUuid);
+        User currentUser = ThreadContext.getCurrentUser();
+        Workflow sourceWorkflow = getUsableOrThrow(currentUser, wfUuid);
+        boolean includeSensitiveValues = Boolean.TRUE.equals(currentUser.getIsAdmin())
+                || currentUser.getId().equals(sourceWorkflow.getUserId());
         Workflow newWorkflow = new Workflow();
         newWorkflow.setUuid(UuidUtil.createShort());
         newWorkflow.setTitle(sourceWorkflow.getTitle() + "-copy");
@@ -103,7 +107,8 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         newWorkflow.setIsEnable(true);
         baseMapper.insert(newWorkflow);
 
-        List<WorkflowNode> newNodes = workflowNodeService.copyByWorkflowId(sourceWorkflow.getId(), newWorkflow.getId());
+        WorkflowNodeService.CopyResult copyResult = workflowNodeService.copyByWorkflowId(sourceWorkflow.getId(), newWorkflow.getId(), includeSensitiveValues);
+        List<WorkflowNode> newNodes = copyResult.nodes();
         List<WorkflowEdge> newEdges = workflowEdgeService.copyByWorkflowId(sourceWorkflow.getId(), newWorkflow.getId());
 
         //节点及边所包含的uuid替换成新的uuid
@@ -159,7 +164,34 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         workflowNodeService.updateBatchById(updateNodes);
         workflowEdgeService.updateBatchById(updateEdges);
 
-        return changeWorkflowToDTO(newWorkflow);
+        WorkflowResp workflowResp = changeWorkflowToDTO(newWorkflow, includeSensitiveValues);
+        workflowResp.setSensitiveValuesCleared(!includeSensitiveValues);
+        workflowResp.setWarnings(sensitiveValueWarnings(copyResult, tmpNodes));
+        return workflowResp;
+    }
+
+    /**
+     * 为敏感信息被清空的节点生成提醒，节点 uuid 换成副本里的新 uuid，供画布标黄。
+     * <p>
+     * Builds a warning for every node whose sensitive values were cleared, carrying the copy's new
+     * node uuid, so the canvas can mark it.
+     * </p>
+     */
+    private List<WfNodeWarning> sensitiveValueWarnings(WorkflowNodeService.CopyResult copyResult, List<TmpNode> tmpNodes) {
+        if (copyResult.clearedSensitiveValues().isEmpty()) {
+            return List.of();
+        }
+        String reason = SpringUtil.getMessage("A_WF_SENSITIVE_VALUES_NOT_COPIED");
+        return tmpNodes.stream()
+                .filter(tmpNode -> copyResult.clearedSensitiveValues().containsKey(tmpNode.getOldUuid()))
+                .map(tmpNode -> {
+                    WfNodeWarning warning = new WfNodeWarning();
+                    warning.setNodeUuid(tmpNode.getNewUuid());
+                    warning.setNodeTitle(copyResult.clearedSensitiveValues().get(tmpNode.getOldUuid()));
+                    warning.setReason(reason);
+                    return warning;
+                })
+                .toList();
     }
 
     public void setPublic(String wfUuid, Boolean isPublic) {
@@ -279,7 +311,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         Page<WorkflowResp> result = new Page<>();
         List<Long> userIds = new ArrayList<>();
         MPPageUtil.convertToPage(page, result, WorkflowResp.class, (source, target) -> {
-            fillNodesAndEdges(target);
+            fillNodesAndEdges(target, true);
             userIds.add(source.getUserId());
             return target;
         });
@@ -298,7 +330,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         Page<WorkflowResp> result = new Page<>();
         List<Long> userIds = new ArrayList<>();
         MPPageUtil.convertToPage(page, result, WorkflowResp.class, (source, target) -> {
-            fillNodesAndEdges(target);
+            fillNodesAndEdges(target, false);
             userIds.add(source.getUserId());
             return target;
         });
@@ -323,10 +355,14 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
     }
 
     private WorkflowResp changeWorkflowToDTO(Workflow workflow) {
+        return changeWorkflowToDTO(workflow, true);
+    }
+
+    private WorkflowResp changeWorkflowToDTO(Workflow workflow, boolean includeSensitiveValues) {
         WorkflowResp workflowResp = new WorkflowResp();
         BeanUtils.copyProperties(workflow, workflowResp);
 
-        fillNodesAndEdges(workflowResp);
+        fillNodesAndEdges(workflowResp, includeSensitiveValues);
         User user = userService.getById(workflow.getUserId());
         if (null != user) {
             workflowResp.setUserUuid(user.getUuid());
@@ -335,8 +371,8 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         return workflowResp;
     }
 
-    private void fillNodesAndEdges(WorkflowResp workflowResp) {
-        List<WfNodeDto> nodes = workflowNodeService.listDtoByWfId(workflowResp.getId());
+    private void fillNodesAndEdges(WorkflowResp workflowResp, boolean includeSensitiveValues) {
+        List<WfNodeDto> nodes = workflowNodeService.listDtoByWfId(workflowResp.getId(), includeSensitiveValues);
         workflowResp.setNodes(nodes);
         List<WfEdgeReq> edges = workflowEdgeService.listDtoByWfId(workflowResp.getId());
         workflowResp.setEdges(edges);

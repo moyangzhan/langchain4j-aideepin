@@ -16,6 +16,7 @@ import com.moyz.adi.common.workflow.node.AbstractWfNode;
 import com.moyz.adi.common.workflow.metrics.MailMetrics;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +32,24 @@ public class MailSendNode extends AbstractWfNode {
     public MailSendNode(WorkflowComponent wfComponent, WorkflowNode node, WfState wfState, WfNodeState nodeState) {
         super(wfComponent, node, wfState, nodeState);
         state.setMetrics(new MailMetrics());
+    }
+
+    /**
+     * 清空发件人密码。
+     * <p>
+     * Clears the sender password.
+     * </p>
+     *
+     * @return 删掉了非空的密码时 true / true when a non-empty password was removed
+     */
+    public static boolean clearSensitiveValues(ObjectNode nodeConfig) {
+        if (nodeConfig.get("sender") instanceof ObjectNode sender
+                && sender.hasNonNull("password")
+                && !sender.get("password").asText().isEmpty()) {
+            sender.remove("password");
+            return true;
+        }
+        return false;
     }
 
     @Override

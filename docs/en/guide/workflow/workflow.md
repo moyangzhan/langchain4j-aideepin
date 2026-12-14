@@ -19,7 +19,7 @@ The **Apps** menu item is the workflow feature: visually orchestrate processing 
 | Node | Display name |
 | Title (required) | App name, e.g. "Translator" |
 | Remark | Purpose |
-| Public | Others can see and copy it once public |
+| Public | Others can see and copy it once public; passwords and API keys entered in nodes are not carried over to copies |
 
 3. Confirm to enter the app page.
 
@@ -34,7 +34,7 @@ Buttons in the edit dialog:
 | Delete | Confirms "Inputs and outputs will be deleted together. Continue?" — run history goes too |
 
 > [!NOTE]
-> Non-creators opening a public app get view-only mode — the save button is disabled with "Only the workflow's creator can save". To modify someone else's app, use **Copy** in the more menu to get your own editable copy.
+> Non-creators opening a public app get view-only mode — the save button is disabled with "Only the workflow's creator can save". To modify someone else's app, use **Copy** in the more menu to get your own editable copy. The copy leaves out the passwords and API keys entered in the nodes; fill them in again before running it.
 
 ## Layout
 
