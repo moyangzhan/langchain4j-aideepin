@@ -2,7 +2,11 @@ package com.moyz.adi.common.workflow;
 
 import com.moyz.adi.common.dto.workflow.WfNodeDto;
 import com.moyz.adi.common.dto.workflow.WfNodeWarning;
+import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.entity.WorkflowComponent;
+import com.moyz.adi.common.enums.ErrorEnum;
+import com.moyz.adi.common.exception.BaseException;
+import com.moyz.adi.common.service.KnowledgeBaseService;
 import com.moyz.adi.common.util.JsonUtil;
 import com.moyz.adi.common.util.SpringUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -19,15 +23,15 @@ import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
- * 保存提醒：被拒绝的 HTTP 请求节点带目标和原因返回，节点标识随提醒返回；其他类型、未启用组件、
- * 不可用 URL 与检查出错都不产生提醒。
- * <p>
- * Save-time warnings: a refused HTTP request node comes back with its target, reason and node
- * identity; other node types, disabled components, unusable URLs and a failing check produce no
- * warning.
- * </p>
+ * Save-time warnings: a refused HTTP request node, or a knowledge base the saver cannot read,
+ * comes back with its target, reason and node identity;
+ * other node types, disabled components, unusable URLs and a failing check produce no warning.
  */
 class WfNodeWarningsTest {
 
@@ -37,6 +41,10 @@ class WfNodeWarningsTest {
 
     private GenericApplicationContext context;
 
+    private KnowledgeBaseService knowledgeBaseService;
+
+    private final User user = user();
+
     @BeforeEach
     void setup() {
         StaticMessageSource messages = new StaticMessageSource();
@@ -44,9 +52,12 @@ class WfNodeWarningsTest {
         for (Locale locale : new Locale[]{Locale.ROOT, Locale.getDefault()}) {
             messages.addMessage("A_WF_HTTP_DENIAL_HOST", locale, "host denied");
             messages.addMessage("A_WF_HTTP_DENIAL_PORT", locale, "port {0}");
+            messages.addMessage("A_WF_KB_NOT_READABLE", locale, "not readable");
         }
         context = new GenericApplicationContext();
+        knowledgeBaseService = mock(KnowledgeBaseService.class);
         context.registerBean("messageSource", MessageSource.class, () -> messages);
+        context.registerBean(KnowledgeBaseService.class, () -> knowledgeBaseService);
         context.refresh();
         new SpringUtil().setApplicationContext(context);
     }
@@ -62,7 +73,7 @@ class WfNodeWarningsTest {
         List<WfNodeWarning> warnings = WfNodeWarnings.checkAll(List.of(
                         node("node-denied", "调用外部接口", HTTP_COMPONENT_ID, "http://evil.example.com/api"),
                         node("node-fine", "正常请求", HTTP_COMPONENT_ID, "https://api.example.com/")),
-                List.of(component(HTTP_COMPONENT_ID, "HttpRequest", "{\"acl_deny_hosts\":[\"evil.example.com\"]}")));
+                List.of(component(HTTP_COMPONENT_ID, "HttpRequest", "{\"acl_deny_hosts\":[\"evil.example.com\"]}")), user);
 
         assertEquals(List.of(warning("node-denied", "调用外部接口", "http://evil.example.com", "host denied")), warnings);
     }
@@ -72,11 +83,33 @@ class WfNodeWarningsTest {
         List<WorkflowComponent> components = List.of(component(ANSWER_COMPONENT_ID, "Answer", null));
 
         assertTrue(WfNodeWarnings.checkAll(
-                List.of(node("node-answer", "回答", ANSWER_COMPONENT_ID, "http://evil.example.com/")), components).isEmpty());
+                List.of(node("node-answer", "回答", ANSWER_COMPONENT_ID, "http://evil.example.com/")), components, user).isEmpty());
         assertTrue(WfNodeWarnings.checkAll(
-                List.of(node("node-retired", "已停用的组件", 999L, "http://evil.example.com/")), components).isEmpty());
-        assertTrue(WfNodeWarnings.checkAll(List.of(), components).isEmpty());
-        assertTrue(WfNodeWarnings.checkAll(null, components).isEmpty());
+                List.of(node("node-retired", "已停用的组件", 999L, "http://evil.example.com/")), components, user).isEmpty());
+        assertTrue(WfNodeWarnings.checkAll(List.of(), components, user).isEmpty());
+        assertTrue(WfNodeWarnings.checkAll(null, components, user).isEmpty());
+    }
+
+    @Test
+    void checksThatNeedNoIdentityStillRunWithoutAUser() {
+        List<WorkflowComponent> components =
+                List.of(component(HTTP_COMPONENT_ID, "HttpRequest", "{\"acl_deny_hosts\":[\"evil.example.com\"]}"));
+
+        List<WfNodeWarning> warnings = WfNodeWarnings.checkAll(
+                List.of(node("node-denied", "调用外部接口", HTTP_COMPONENT_ID, "http://evil.example.com/api")),
+                components, null);
+
+        assertEquals(List.of(warning("node-denied", "调用外部接口", "http://evil.example.com", "host denied")), warnings);
+    }
+
+    @Test
+    void aKnowledgeBaseCheckIsSkippedWithoutAUser() {
+        long kbComponentId = 29L;
+        WfNodeDto node = knowledgeNode("node-kb", "知识检索", kbComponentId, "private-kb", "alice's kb");
+
+        assertTrue(WfNodeWarnings.checkAll(
+                List.of(node), List.of(component(kbComponentId, "KnowledgeRetrieval", null)), null).isEmpty());
+        verifyNoInteractions(knowledgeBaseService);
     }
 
     @Test
@@ -87,7 +120,7 @@ class WfNodeWarningsTest {
         assertTrue(WfNodeWarnings.checkAll(List.of(
                 node("node-empty", "还没填地址", HTTP_COMPONENT_ID, ""),
                 node("node-relative", "相对路径", HTTP_COMPONENT_ID, "/relative/path"),
-                node("node-bad-url", "地址还没填完", HTTP_COMPONENT_ID, "http://a b/")), components).isEmpty());
+                node("node-bad-url", "地址还没填完", HTTP_COMPONENT_ID, "http://a b/")), components, user).isEmpty());
     }
 
     @Test
@@ -97,9 +130,42 @@ class WfNodeWarningsTest {
         WfNodeDto refused = node("node-denied", "调用外部接口", HTTP_COMPONENT_ID, "http://evil.example.com/api");
 
         List<WfNodeWarning> warnings = WfNodeWarnings.checkAll(List.of(broken, refused),
-                List.of(component(HTTP_COMPONENT_ID, "HttpRequest", "{\"acl_deny_hosts\":[\"evil.example.com\"]}")));
+                List.of(component(HTTP_COMPONENT_ID, "HttpRequest", "{\"acl_deny_hosts\":[\"evil.example.com\"]}")), user);
 
         assertEquals(List.of(warning("node-denied", "调用外部接口", "http://evil.example.com", "host denied")), warnings);
+    }
+
+    @Test
+    void aKnowledgeBaseTheSaverCannotReadIsWarnedAbout() {
+        long kbComponentId = 29L;
+        WfNodeDto node = knowledgeNode("node-kb", "知识检索", kbComponentId, "private-kb", "alice's kb");
+        doThrow(new BaseException(ErrorEnum.A_DATA_NOT_FOUND))
+                .when(knowledgeBaseService).checkReadPrivilege(user, "private-kb");
+
+        List<WfNodeWarning> warnings = WfNodeWarnings.checkAll(
+                List.of(node), List.of(component(kbComponentId, "KnowledgeRetrieval", null)), user);
+
+        assertEquals(List.of(warning("node-kb", "知识检索", "alice's kb", "not readable")), warnings);
+    }
+
+    @Test
+    void ableToReadKnowledgeBaseYieldsNoWarning() {
+        long kbComponentId = 29L;
+        WfNodeDto node = knowledgeNode("node-kb", "知识检索", kbComponentId, "shared-kb", "shared kb");
+
+        assertTrue(WfNodeWarnings.checkAll(
+                List.of(node), List.of(component(kbComponentId, "KnowledgeRetrieval", null)), user).isEmpty());
+    }
+
+    private static WfNodeDto knowledgeNode(String uuid, String title, long componentId, String kbUuid, String kbName) {
+        WfNodeDto node = new WfNodeDto();
+        node.setUuid(uuid);
+        node.setTitle(title);
+        node.setWorkflowComponentId(componentId);
+        node.setInputConfig(json("{}"));
+        node.setNodeConfig(json("{\"knowledge_base_uuid\":\"" + kbUuid
+                + "\",\"knowledge_base_name\":\"" + kbName + "\"}"));
+        return node;
     }
 
     private static WfNodeDto node(String uuid, String title, long componentId, String url) {
@@ -131,5 +197,12 @@ class WfNodeWarningsTest {
 
     private static ObjectNode json(String text) {
         return (ObjectNode) JsonUtil.toJsonNode(text);
+    }
+
+    private static User user() {
+        User user = new User();
+        user.setId(7L);
+        user.setIsAdmin(false);
+        return user;
     }
 }

@@ -2,18 +2,26 @@ package com.moyz.adi.common.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.moyz.adi.common.base.ThreadContext;
 import com.moyz.adi.common.dto.workflow.WfNodeDto;
 import com.moyz.adi.common.entity.WorkflowComponent;
+import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.entity.WorkflowNode;
+import com.moyz.adi.common.enums.ErrorEnum;
+import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.WorkflowNodeMapper;
 import com.moyz.adi.common.util.AesUtil;
 import com.moyz.adi.common.util.JsonUtil;
+import com.moyz.adi.common.util.SpringUtil;
 import com.moyz.adi.common.workflow.WfNodeInputConfig;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.MessageSource;
+import org.springframework.context.support.StaticMessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -26,16 +34,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 不带敏感信息时节点配置的去向：邮件节点的密码和 HTTP 请求节点的请求头的值被清空，其余内容原样保留。
- * <p>
- * What happens to node config without sensitive values: the mail node's password and the values of the
- * HTTP request node's headers are cleared, everything else is kept as it is.
- * </p>
+ * What happens to node config without sensitive values: the mail node's password,
+ * the HTTP request node's header values and any knowledge base the copier cannot read are cleared,
+ * everything else is kept as it is.
  */
 class WorkflowNodeServiceSensitiveValueTest {
 
@@ -49,11 +57,17 @@ class WorkflowNodeServiceSensitiveValueTest {
 
     private static final long LLM_COMPONENT_ID = 3L;
 
+    private static final long KNOWLEDGE_COMPONENT_ID = 29L;
+
     private WorkflowNodeService service;
 
     private WorkflowNodeMapper nodeMapper;
 
     private WorkflowComponentService componentService;
+
+    private KnowledgeBaseService knowledgeBaseService;
+
+    private final User copier = user(7L);
 
     private String originalKey;
 
@@ -63,13 +77,23 @@ class WorkflowNodeServiceSensitiveValueTest {
         service = new WorkflowNodeService();
         nodeMapper = mock(WorkflowNodeMapper.class);
         componentService = mock(WorkflowComponentService.class);
+        knowledgeBaseService = mock(KnowledgeBaseService.class);
         when(componentService.getAllEnable()).thenReturn(List.of(
                 component(MAIL_COMPONENT_ID, "MailSend"),
                 component(HTTP_COMPONENT_ID, "HttpRequest"),
-                component(LLM_COMPONENT_ID, "Answer")));
+                component(LLM_COMPONENT_ID, "Answer"),
+                component(KNOWLEDGE_COMPONENT_ID, "KnowledgeRetrieval")));
         ReflectionTestUtils.setField(service, "self", service);
         ReflectionTestUtils.setField(service, "baseMapper", nodeMapper);
         ReflectionTestUtils.setField(service, "workflowComponentService", componentService);
+        ReflectionTestUtils.setField(service, "knowledgeBaseService", knowledgeBaseService);
+        ThreadContext.setCurrentUser(copier);
+
+        StaticMessageSource messages = new StaticMessageSource();
+        messages.setUseCodeAsDefaultMessage(true);
+        ApplicationContext applicationContext = mock(ApplicationContext.class);
+        when(applicationContext.getBean(MessageSource.class)).thenReturn(messages);
+        ReflectionTestUtils.setField(SpringUtil.class, "applicationContext", applicationContext);
         originalKey = AesUtil.AES_KEY;
         AesUtil.AES_KEY = "0123456789abcdef";
     }
@@ -77,6 +101,8 @@ class WorkflowNodeServiceSensitiveValueTest {
     @AfterEach
     void tearDown() {
         AesUtil.AES_KEY = originalKey;
+        ReflectionTestUtils.setField(SpringUtil.class, "applicationContext", null);
+        ThreadContext.unload();
     }
 
     @Test
@@ -161,6 +187,47 @@ class WorkflowNodeServiceSensitiveValueTest {
     }
 
     @Test
+    void copyingDropsAKnowledgeBaseTheCopierCannotRead() {
+        when(nodeMapper.selectList(any())).thenReturn(List.of(
+                node("kb", KNOWLEDGE_COMPONENT_ID, knowledgeBaseConfig("kb-uuid", "alice's kb"))));
+        doThrow(new BaseException(ErrorEnum.A_DATA_NOT_FOUND))
+                .when(knowledgeBaseService).checkReadPrivilege(copier, "kb-uuid");
+
+        WorkflowNodeService.CopyResult result = service.copyByWorkflowId(WORKFLOW_ID, TARGET_WORKFLOW_ID, false, copier);
+
+        ObjectNode copiedConfig = insertedNodes().get(0).getNodeConfig();
+        assertEquals("", copiedConfig.get("knowledge_base_uuid").asText());
+        assertEquals("", copiedConfig.get("knowledge_base_name").asText());
+        assertEquals(0.6, copiedConfig.get("score").asDouble());
+        assertEquals(Set.of("kb"), result.clearedSensitiveValues().keySet());
+    }
+
+    @Test
+    void copyingKeepsAKnowledgeBaseTheCopierCanRead() {
+        when(nodeMapper.selectList(any())).thenReturn(List.of(
+                node("kb", KNOWLEDGE_COMPONENT_ID, knowledgeBaseConfig("kb-uuid", "shared kb"))));
+
+        WorkflowNodeService.CopyResult result = service.copyByWorkflowId(WORKFLOW_ID, TARGET_WORKFLOW_ID, false, copier);
+
+        ObjectNode copiedConfig = insertedNodes().get(0).getNodeConfig();
+        assertEquals("kb-uuid", copiedConfig.get("knowledge_base_uuid").asText());
+        assertEquals("shared kb", copiedConfig.get("knowledge_base_name").asText());
+        assertTrue(result.clearedSensitiveValues().isEmpty());
+    }
+
+    @Test
+    void listingWithoutSensitiveValuesKeepsTheKnowledgeBase() {
+        when(nodeMapper.selectList(any())).thenReturn(List.of(
+                node("kb", KNOWLEDGE_COMPONENT_ID, knowledgeBaseConfig("kb-uuid", "alice's kb"))));
+
+        List<WfNodeDto> nodes = service.listDtoByWfId(WORKFLOW_ID, false);
+
+        assertEquals("kb-uuid", nodes.get(0).getNodeConfig().get("knowledge_base_uuid").asText());
+        assertEquals("alice's kb", nodes.get(0).getNodeConfig().get("knowledge_base_name").asText());
+        verifyNoInteractions(knowledgeBaseService);
+    }
+
+    @Test
     void nodesOfADisabledComponentAreClearedToo() {
         when(componentService.getAllEnable()).thenReturn(List.of(component(LLM_COMPONENT_ID, "Answer")));
         when(componentService.getById(HTTP_COMPONENT_ID)).thenReturn(component(HTTP_COMPONENT_ID, "HttpRequest"));
@@ -195,6 +262,11 @@ class WorkflowNodeServiceSensitiveValueTest {
                 + "\"smtp\":{\"host\":\"smtp.example.com\",\"port\":25}}";
     }
 
+    private static String knowledgeBaseConfig(String kbUuid, String kbName) {
+        return "{\"knowledge_base_uuid\":\"" + kbUuid + "\",\"knowledge_base_name\":\"" + kbName + "\","
+                + "\"score\":0.6,\"top_n\":3,\"is_strict\":false}";
+    }
+
     private static WorkflowNode node(String uuid, long componentId, String nodeConfig) {
         WorkflowNode node = new WorkflowNode();
         node.setWorkflowId(WORKFLOW_ID);
@@ -210,5 +282,12 @@ class WorkflowNodeServiceSensitiveValueTest {
         component.setId(id);
         component.setName(name);
         return component;
+    }
+
+    private static User user(Long id) {
+        User user = new User();
+        user.setId(id);
+        user.setIsAdmin(false);
+        return user;
     }
 }

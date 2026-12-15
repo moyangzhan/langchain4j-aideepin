@@ -107,7 +107,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         newWorkflow.setIsEnable(true);
         baseMapper.insert(newWorkflow);
 
-        WorkflowNodeService.CopyResult copyResult = workflowNodeService.copyByWorkflowId(sourceWorkflow.getId(), newWorkflow.getId(), includeSensitiveValues);
+        WorkflowNodeService.CopyResult copyResult = workflowNodeService.copyByWorkflowId(sourceWorkflow.getId(), newWorkflow.getId(), includeSensitiveValues, currentUser);
         List<WorkflowNode> newNodes = copyResult.nodes();
         List<WorkflowEdge> newEdges = workflowEdgeService.copyByWorkflowId(sourceWorkflow.getId(), newWorkflow.getId());
 
@@ -166,22 +166,19 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
 
         WorkflowResp workflowResp = changeWorkflowToDTO(newWorkflow, includeSensitiveValues);
         workflowResp.setSensitiveValuesCleared(!includeSensitiveValues);
-        workflowResp.setWarnings(sensitiveValueWarnings(copyResult, tmpNodes));
+        workflowResp.setWarnings(clearedSensitiveValueWarnings(copyResult, tmpNodes));
         return workflowResp;
     }
 
     /**
-     * 为敏感信息被清空的节点生成提醒，节点 uuid 换成副本里的新 uuid，供画布标黄。
-     * <p>
-     * Builds a warning for every node whose sensitive values were cleared, carrying the copy's new
-     * node uuid, so the canvas can mark it.
-     * </p>
+     * Builds a warning for every node whose sensitive values were cleared,
+     * carrying the copy's new node uuid, so the canvas can mark it.
      */
-    private List<WfNodeWarning> sensitiveValueWarnings(WorkflowNodeService.CopyResult copyResult, List<TmpNode> tmpNodes) {
+    private List<WfNodeWarning> clearedSensitiveValueWarnings(WorkflowNodeService.CopyResult copyResult, List<TmpNode> tmpNodes) {
         if (copyResult.clearedSensitiveValues().isEmpty()) {
             return List.of();
         }
-        String reason = SpringUtil.getMessage("A_WF_SENSITIVE_VALUES_NOT_COPIED");
+        String reason = SpringUtil.getMessage(ErrorEnum.A_WF_SENSITIVE_VALUES_NOT_COPIED.getInfo());
         return tmpNodes.stream()
                 .filter(tmpNode -> copyResult.clearedSensitiveValues().containsKey(tmpNode.getOldUuid()))
                 .map(tmpNode -> {
@@ -228,7 +225,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
 
         Workflow workflow2 = getOrThrow(req.getUuid());
         WorkflowResp workflowResp = changeWorkflowToDTO(workflow2);
-        workflowResp.setWarnings(WfNodeWarnings.checkAll(workflowResp.getNodes(), workflowComponentService.getAllEnable()));
+        workflowResp.setWarnings(WfNodeWarnings.checkAll(workflowResp.getNodes(), workflowComponentService.getAllEnable(), ThreadContext.getCurrentUser()));
         return workflowResp;
     }
 

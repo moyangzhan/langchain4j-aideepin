@@ -889,7 +889,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
      */
     public KnowledgeBase getReadableOrThrow(String kbUuid) {
         KnowledgeBase knowledgeBase = getOrThrow(kbUuid);
-        ensureReadPrivilege(knowledgeBase);
+        ensureReadPrivilege(knowledgeBase, ThreadContext.getCurrentUser());
         return knowledgeBase;
     }
 
@@ -909,16 +909,26 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
      * write-side checkWritePrivilege so that the read endpoints are scoped too. Denials
      * are reported as A_DATA_NOT_FOUND to avoid leaking the existence of other
      * users' private knowledge bases.
+     * Only for request threads: the user comes from {@link ThreadContext}, so on a thread without
+     * a request this checks as an anonymous caller.
      */
     public void checkReadPrivilege(String kbUuid) {
-        ensureReadPrivilege(getOrThrow(kbUuid));
+        ensureReadPrivilege(getOrThrow(kbUuid), ThreadContext.getCurrentUser());
     }
 
-    private void ensureReadPrivilege(KnowledgeBase kb) {
+    /**
+     * Same read check as {@link #checkReadPrivilege(String)},
+     * for the given user instead of the current thread's user. Accepts a null user,
+     * which is checked as an anonymous caller.
+     */
+    public void checkReadPrivilege(User user, String kbUuid) {
+        ensureReadPrivilege(getOrThrow(kbUuid), user);
+    }
+
+    private void ensureReadPrivilege(KnowledgeBase kb, User user) {
         if (Boolean.TRUE.equals(kb.getIsPublic())) {
             return;
         }
-        User user = ThreadContext.getCurrentUser();
         if (null != user && (Boolean.TRUE.equals(user.getIsAdmin()) || user.getId().equals(kb.getOwnerId()))) {
             return;
         }

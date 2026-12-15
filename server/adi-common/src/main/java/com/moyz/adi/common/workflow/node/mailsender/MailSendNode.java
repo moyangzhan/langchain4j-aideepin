@@ -35,12 +35,11 @@ public class MailSendNode extends AbstractWfNode {
     }
 
     /**
-     * 清空发件人密码。
-     * <p>
      * Clears the sender password.
-     * </p>
+     * A system sender (sender_type 1) has no sender field,
+     * and a sender that is not an object is left alone, so nothing is cleared in either case.
      *
-     * @return 删掉了非空的密码时 true / true when a non-empty password was removed
+     * @return true when a non-empty password was removed
      */
     public static boolean clearSensitiveValues(ObjectNode nodeConfig) {
         if (nodeConfig.get("sender") instanceof ObjectNode sender

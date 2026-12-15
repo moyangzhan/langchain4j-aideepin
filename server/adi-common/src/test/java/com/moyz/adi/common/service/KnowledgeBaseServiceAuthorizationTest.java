@@ -145,6 +145,30 @@ class KnowledgeBaseServiceAuthorizationTest {
         assertTrue(knowledgeBaseService.indexItems(List.of("item-1"), List.of("embedding")));
     }
 
+    @Test
+    void explicitUserCheckAllowsOwnerAdminAndPublicReaders() {
+        when(knowledgeBaseMapper.selectOne(any())).thenReturn(knowledgeBase(11L, 42L, false));
+
+        assertDoesNotThrow(() -> knowledgeBaseService.checkReadPrivilege(user(42L, false), "private-kb"));
+        assertDoesNotThrow(() -> knowledgeBaseService.checkReadPrivilege(user(7L, true), "private-kb"));
+
+        when(knowledgeBaseMapper.selectOne(any())).thenReturn(knowledgeBase(11L, 42L, true));
+        assertDoesNotThrow(() -> knowledgeBaseService.checkReadPrivilege(user(7L, false), "public-kb"));
+    }
+
+    @Test
+    void explicitUserCheckRejectsNonOwnerAndAnonymous() {
+        when(knowledgeBaseMapper.selectOne(any())).thenReturn(knowledgeBase(11L, 42L, false));
+
+        BaseException nonOwner = assertThrows(BaseException.class,
+                () -> knowledgeBaseService.checkReadPrivilege(user(7L, false), "private-kb"));
+        assertEquals(ErrorEnum.A_DATA_NOT_FOUND.getCode(), nonOwner.getCode());
+
+        BaseException anonymous = assertThrows(BaseException.class,
+                () -> knowledgeBaseService.checkReadPrivilege(null, "private-kb"));
+        assertEquals(ErrorEnum.A_DATA_NOT_FOUND.getCode(), anonymous.getCode());
+    }
+
     private static KnowledgeBase knowledgeBase(Long id, Long ownerId, boolean isPublic) {
         KnowledgeBase knowledgeBase = new KnowledgeBase();
         knowledgeBase.setId(id);

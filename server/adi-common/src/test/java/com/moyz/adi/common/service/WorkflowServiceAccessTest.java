@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -68,7 +69,7 @@ class WorkflowServiceAccessTest {
         nodeService = mock(WorkflowNodeService.class);
         RedisTemplateUtil redisTemplateUtil = mock(RedisTemplateUtil.class);
         when(redisTemplateUtil.lock(anyString(), anyString(), anyLong())).thenReturn(true);
-        when(nodeService.copyByWorkflowId(anyLong(), anyLong(), anyBoolean()))
+        when(nodeService.copyByWorkflowId(anyLong(), anyLong(), anyBoolean(), any()))
                 .thenAnswer(invocation -> new WorkflowNodeService.CopyResult(List.of(), Map.of()));
         when(workflowMapper.insert(any(Workflow.class))).thenAnswer(invocation -> {
             invocation.<Workflow>getArgument(0).setId(COPY_ID);
@@ -102,7 +103,7 @@ class WorkflowServiceAccessTest {
 
         assertEquals(42L, copy.getUserId());
         verify(workflowMapper).insert(any(Workflow.class));
-        verify(nodeService).copyByWorkflowId(SOURCE_ID, COPY_ID, true);
+        verify(nodeService).copyByWorkflowId(eq(SOURCE_ID), eq(COPY_ID), eq(true), any());
         assertFalse(copy.getSensitiveValuesCleared());
     }
 
@@ -126,7 +127,7 @@ class WorkflowServiceAccessTest {
         WorkflowResp copy = service.copy(WF_UUID);
 
         assertEquals(7L, copy.getUserId());
-        verify(nodeService).copyByWorkflowId(SOURCE_ID, COPY_ID, false);
+        verify(nodeService).copyByWorkflowId(eq(SOURCE_ID), eq(COPY_ID), eq(false), any());
         assertTrue(copy.getSensitiveValuesCleared());
     }
 
@@ -138,7 +139,7 @@ class WorkflowServiceAccessTest {
         WorkflowResp copy = service.copy(WF_UUID);
 
         assertEquals(1L, copy.getUserId());
-        verify(nodeService).copyByWorkflowId(SOURCE_ID, COPY_ID, true);
+        verify(nodeService).copyByWorkflowId(eq(SOURCE_ID), eq(COPY_ID), eq(true), any());
         assertFalse(copy.getSensitiveValuesCleared());
     }
 

@@ -2,8 +2,10 @@ package com.moyz.adi.common.workflow;
 
 import com.moyz.adi.common.dto.workflow.WfNodeDto;
 import com.moyz.adi.common.dto.workflow.WfNodeWarning;
+import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.workflow.node.httprequest.HttpRequestNode;
+import com.moyz.adi.common.workflow.node.knowledgeretrieval.KnowledgeRetrievalNode;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -13,11 +15,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 保存工作流时的节点提醒：返回运行时会被组件访问策略拒绝的节点，不阻止保存；如果检查时出错则按无提醒处理。
- * <p>
- * Node warnings raised when a workflow is saved: returns the nodes the component policy will
- * refuse at run time. Never blocks the save, and a check that throws produces no warning.
- * </p>
+ * Node warnings raised when a workflow is saved:
+ * returns the nodes whose component policy will refuse them at run time,
+ * or whose referenced knowledge base the saver cannot read.
+ * Never blocks the save, and a check that throws produces no warning.
  */
 @Slf4j
 public final class WfNodeWarnings {
@@ -26,13 +27,12 @@ public final class WfNodeWarnings {
     }
 
     /**
-     * 逐个节点做保存时的静态检查，返回需要提醒的节点；组件未启用或已删除的节点跳过。
-     * <p>
-     * Runs the save-time check on every node and returns those worth a warning. Nodes whose
-     * component is disabled or deleted are skipped.
-     * </p>
+     * Runs the save-time check on every node and returns those worth a warning.
+     * Nodes whose component is disabled or deleted are skipped.
+     *
+     * @param user the saver, or null to run only the checks that need no identity
      */
-    public static List<WfNodeWarning> checkAll(List<WfNodeDto> nodes, List<WorkflowComponent> enabledComponents) {
+    public static List<WfNodeWarning> checkAll(List<WfNodeDto> nodes, List<WorkflowComponent> enabledComponents, User user) {
         if (null == nodes || nodes.isEmpty()) {
             return List.of();
         }
@@ -46,7 +46,7 @@ public final class WfNodeWarnings {
             }
             WfNodeWarning warning;
             try {
-                warning = check(component, node);
+                warning = check(component, node, user);
             } catch (RuntimeException e) {
                 log.warn("Save-time check failed, node uuid:{}, title:{}", node.getUuid(), node.getTitle(), e);
                 continue;
@@ -58,13 +58,14 @@ public final class WfNodeWarnings {
         return warnings;
     }
 
-    private static WfNodeWarning check(WorkflowComponent component, WfNodeDto node) {
+    private static WfNodeWarning check(WorkflowComponent component, WfNodeDto node, User user) {
         WfComponentNameEnum name = WfComponentNameEnum.getByName(component.getName());
         if (null == name) {
             return null;
         }
         WfNodeWarning warning = switch (name) {
             case HTTP_REQUEST -> HttpRequestNode.checkOnSave(node.getNodeConfig(), component.getComponentConfig());
+            case KNOWLEDGE_RETRIEVER -> null == user ? null : KnowledgeRetrievalNode.checkOnSave(node.getNodeConfig(), user);
             // TODO: Add validation for remaining component types
             default -> null;
         };

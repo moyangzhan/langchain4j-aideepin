@@ -192,6 +192,9 @@ public abstract class AbstractWfNode {
     protected abstract NodeProcessResult onProcess();
 
     protected String getFirstInputText() {
+        if (state.getInputs().isEmpty()) {
+            return "";
+        }
         String firstInputText;
         if (state.getInputs().size() > 1) {
             firstInputText = state.getInputs()

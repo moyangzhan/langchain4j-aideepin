@@ -6,6 +6,7 @@ import tools.jackson.databind.node.ObjectNode;
 import com.moyz.adi.common.base.NodeInputConfigTypeHandler;
 import com.moyz.adi.common.base.ThreadContext;
 import com.moyz.adi.common.dto.workflow.WfNodeDto;
+import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.entity.Workflow;
 import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.entity.WorkflowNode;
@@ -21,6 +22,7 @@ import com.moyz.adi.common.workflow.WfComponentNameEnum;
 import com.moyz.adi.common.workflow.WfNodeInputConfig;
 import com.moyz.adi.common.workflow.def.WfNodeIOText;
 import com.moyz.adi.common.workflow.node.httprequest.HttpRequestNode;
+import com.moyz.adi.common.workflow.node.knowledgeretrieval.KnowledgeRetrievalNode;
 import com.moyz.adi.common.workflow.node.mailsender.MailSendNode;
 import com.moyz.adi.common.workflow.node.mailsender.MailSendNodeConfig;
 import jakarta.annotation.Resource;
@@ -47,6 +49,9 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
 
     @Resource
     private WorkflowComponentService workflowComponentService;
+
+    @Resource
+    private KnowledgeBaseService knowledgeBaseService;
 
     public WorkflowNode getStartNode(long workflowId) {
         return baseMapper.getStartNode(workflowId);
@@ -103,22 +108,27 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
     }
 
     public CopyResult copyByWorkflowId(long workflowId, long targetWorkflowId, boolean includeSensitiveValues) {
+        return copyByWorkflowId(workflowId, targetWorkflowId, includeSensitiveValues, ThreadContext.getCurrentUser());
+    }
+
+    public CopyResult copyByWorkflowId(long workflowId, long targetWorkflowId, boolean includeSensitiveValues, User copier) {
         List<WorkflowNode> result = new ArrayList<>();
         Map<String, String> clearedSensitiveValues = new HashMap<>();
         ChainWrappers.lambdaQueryChain(baseMapper)
                 .eq(WorkflowNode::getWorkflowId, workflowId)
                 .eq(WorkflowNode::getIsDeleted, false)
                 .list()
-                .forEach(node -> result.add(copyNode(targetWorkflowId, node, includeSensitiveValues, clearedSensitiveValues)));
+                .forEach(node -> result.add(copyNode(targetWorkflowId, node, includeSensitiveValues, clearedSensitiveValues, copier)));
         return new CopyResult(result, clearedSensitiveValues);
     }
 
-    private WorkflowNode copyNode(Long targetWorkflowId, WorkflowNode sourceNode, boolean includeSensitiveValues, Map<String, String> clearedSensitiveValues) {
+    private WorkflowNode copyNode(Long targetWorkflowId, WorkflowNode sourceNode, boolean includeSensitiveValues,
+                                  Map<String, String> clearedSensitiveValues, User copier) {
         WorkflowNode newNode = new WorkflowNode();
         BeanUtils.copyProperties(sourceNode, newNode, "id", "createTime", "updateTime");
         newNode.setWorkflowId(targetWorkflowId);
         if (!includeSensitiveValues) {
-            SanitizedConfig sanitized = withoutSensitiveValues(sourceNode);
+            SanitizedConfig sanitized = withoutSensitiveValues(sourceNode, copier);
             newNode.setNodeConfig(sanitized.nodeConfig());
             if (sanitized.sensitiveValuesCleared()) {
                 clearedSensitiveValues.put(sourceNode.getUuid(), sourceNode.getTitle());
@@ -218,16 +228,20 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
     private record SanitizedConfig(ObjectNode nodeConfig, boolean sensitiveValuesCleared) {
     }
 
-    /**
-     * 返回去掉敏感信息的节点配置，入参不被修改。没有敏感信息的节点原样返回，组件已不存在的节点返回空的节点配置；
-     * 组件被停用的节点照样处理。
-     * <p>
-     * Returns a copy of a node config without its sensitive values; the argument is left untouched.
-     * A node with no sensitive values is returned as it is, and a node whose component no longer
-     * exists gets an empty node config. Nodes of a disabled component are handled too.
-     * </p>
-     */
     private SanitizedConfig withoutSensitiveValues(WorkflowNode node) {
+        return withoutSensitiveValues(node, null);
+    }
+
+    /**
+     * Returns a copy of the node config without the sensitive values the reader has no access to;
+     * the argument is left untouched.
+     * A node whose component no longer exists gets an empty node config.
+     * A null reader clears only the sensitive values each node type declares;
+     * with a reader, references to knowledge bases the reader cannot read are cleared as well.
+     *
+     * @param reader the copier, or null to clear sensitive values only
+     */
+    private SanitizedConfig withoutSensitiveValues(WorkflowNode node, User reader) {
         String componentName = componentName(node.getWorkflowComponentId());
         if (null == componentName) {
             return new SanitizedConfig(JsonUtil.createObjectNode(), false);
@@ -242,9 +256,29 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
         boolean cleared = switch (name) {
             case MAIL_SEND -> MailSendNode.clearSensitiveValues(nodeConfig);
             case HTTP_REQUEST -> HttpRequestNode.clearSensitiveValues(nodeConfig);
+            case KNOWLEDGE_RETRIEVER -> null != reader && clearUnreadableKnowledgeBase(nodeConfig, reader);
             default -> false;
         };
         return new SanitizedConfig(nodeConfig, cleared);
+    }
+
+    /**
+     * Clears the knowledge base the node references when the reader cannot read it.
+     * A missing knowledge base and one the reader cannot read lead to the same result.
+     *
+     * @return true when a knowledge base was cleared
+     */
+    private boolean clearUnreadableKnowledgeBase(ObjectNode nodeConfig, User reader) {
+        String kbUuid = KnowledgeRetrievalNode.knowledgeBaseUuid(nodeConfig);
+        if (StringUtils.isBlank(kbUuid)) {
+            return false;
+        }
+        try {
+            knowledgeBaseService.checkReadPrivilege(reader, kbUuid);
+            return false;
+        } catch (BaseException e) {
+            return KnowledgeRetrievalNode.clearKnowledgeBase(nodeConfig);
+        }
     }
 
     /**
