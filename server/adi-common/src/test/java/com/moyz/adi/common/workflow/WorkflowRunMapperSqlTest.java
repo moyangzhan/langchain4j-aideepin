@@ -1,10 +1,10 @@
 package com.moyz.adi.common.workflow;
 
+import com.moyz.adi.common.service.MapperXmlTestSupport;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
 
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +29,7 @@ class WorkflowRunMapperSqlTest {
         List<String> statements = new ArrayList<>();
         try (InputStream in = getClass().getClassLoader().getResourceAsStream("mapper/WorkflowInstanceMapper.xml")) {
             assertTrue(null != in, "mapper XML not on classpath");
-            var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in);
+            var doc = MapperXmlTestSupport.parse(in);
             var nodes = doc.getDocumentElement().getElementsByTagName("*");
             for (int i = 0; i < nodes.getLength(); i++) {
                 Element e = (Element) nodes.item(i);

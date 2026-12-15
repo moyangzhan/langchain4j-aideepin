@@ -15,7 +15,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.w3c.dom.Element;
 
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.InputStream;
 import java.util.List;
 
@@ -118,7 +117,7 @@ class CharacterMessageRefScopingTest {
     private static String soleStatement(String xmlPath) throws Exception {
         try (InputStream in = CharacterMessageRefScopingTest.class.getClassLoader().getResourceAsStream(xmlPath)) {
             assertNotNull(in, xmlPath + " not on classpath");
-            var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in);
+            var doc = MapperXmlTestSupport.parse(in);
             var nodes = doc.getDocumentElement().getElementsByTagName("select");
             assertEquals(1, nodes.getLength(), xmlPath + " expected exactly one select");
             return ((Element) nodes.item(0)).getTextContent();

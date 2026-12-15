@@ -4,7 +4,6 @@ import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
 
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -125,7 +124,7 @@ class FileGcMapperSqlTest {
         List<String> statements = new ArrayList<>();
         try (InputStream in = FileGcMapperSqlTest.class.getClassLoader().getResourceAsStream("mapper/FileGcMapper.xml")) {
             assertNotNull(in, "mapper XML not on classpath");
-            var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in);
+            var doc = MapperXmlTestSupport.parse(in);
             var nodes = doc.getDocumentElement().getElementsByTagName("*");
             for (int i = 0; i < nodes.getLength(); i++) {
                 Element e = (Element) nodes.item(i);
@@ -142,7 +141,7 @@ class FileGcMapperSqlTest {
     private static String statement(String id) throws Exception {
         try (InputStream in = FileGcMapperSqlTest.class.getClassLoader().getResourceAsStream("mapper/FileGcMapper.xml")) {
             assertNotNull(in, "mapper XML not on classpath");
-            var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in);
+            var doc = MapperXmlTestSupport.parse(in);
             var nodes = doc.getDocumentElement().getElementsByTagName("*");
             for (int i = 0; i < nodes.getLength(); i++) {
                 Element e = (Element) nodes.item(i);

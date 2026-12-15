@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.w3c.dom.Element;
 
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -167,7 +166,7 @@ class CharacterMemoryPopupTest {
     private static String statement(String xmlPath, String id) throws Exception {
         try (InputStream in = CharacterMemoryPopupTest.class.getClassLoader().getResourceAsStream(xmlPath)) {
             assertNotNull(in, xmlPath + " not on classpath");
-            var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in);
+            var doc = MapperXmlTestSupport.parse(in);
             var nodes = doc.getDocumentElement().getElementsByTagName("*");
             for (int i = 0; i < nodes.getLength(); i++) {
                 Element e = (Element) nodes.item(i);
