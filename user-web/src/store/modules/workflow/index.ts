@@ -540,7 +540,10 @@ export const useWfStore = defineStore('wf-store', {
         uiWorkflow.edges.splice(idx, 1)
     },
     async reloadRoute(uuid?: string, defaultViewType?: string) {
-      await router.replace({ name: 'WfDetail', params: { uuid, viewType: !defaultViewType ? 'instanceList' : defaultViewType } })
+      const query: Record<string, string> = {}
+      if (defaultViewType && defaultViewType !== 'instanceList')
+        query.viewType = defaultViewType
+      await router.replace({ name: 'WfDetail', params: { uuid }, query })
     },
   },
 })

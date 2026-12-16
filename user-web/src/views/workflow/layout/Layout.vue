@@ -12,7 +12,7 @@ const appStore = useAppStore()
 const wfStore = useWfStore()
 const { activeUuid } = storeToRefs<any>(wfStore)
 const uroute = useRoute()
-const { uuid: currWfUuid } = uroute.params as { uuid: string; viewType: string }
+const { uuid: currWfUuid } = uroute.params as { uuid: string }
 const { isMobile } = useBasicLayout()
 const collapsed = computed(() => appStore.siderCollapsed)
 const getMobileClass = computed(() => {

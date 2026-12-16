@@ -15,8 +15,9 @@ const route = useRoute()
 const workflowStore = useWfStore()
 const authStore = useAuthStore()
 const { isMobile } = useBasicLayout()
-const { uuid: currWfUuid, viewType } = route.params as { uuid: string; viewType: string }
-const selectedViewType = ref(!viewType ? 'instanceList' : viewType)
+const { uuid: currWfUuid } = route.params as { uuid: string }
+const viewType = route.query.viewType
+const selectedViewType = ref(viewType === 'workflowDefine' ? viewType : 'instanceList')
 console.log('authStore.token', authStore.token)
 const currWorkflowInfo = computed(() => {
   return workflowStore.getWorkflowInfo(currWfUuid) || emptyWorkflowInfo()
@@ -26,7 +27,7 @@ const currWorkflowInfo = computed(() => {
 <template>
   <div class="chat-box flex flex-col w-full h-full">
     <HeaderComponent v-if="isMobile" :using-context="false" />
-    <PCHeader v-else :workflow="currWorkflowInfo" @show-view="(viewType) => selectedViewType = viewType" />
+    <PCHeader v-else :workflow="currWorkflowInfo" :view-type="selectedViewType" @show-view="(viewType) => selectedViewType = viewType" />
     <template v-if="!authStore.token">
       <LoginTip />
     </template>

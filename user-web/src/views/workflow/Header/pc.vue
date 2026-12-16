@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, h, ref } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { NButton, NDropdown, NTag, useMessage } from 'naive-ui'
 import { ApiKeyModal, HoverButton, SvgIcon } from '@/components/common'
 import { emptyWorkflowInfo } from '@/utils/functions'
@@ -8,19 +8,24 @@ import api from '@/api'
 import { t } from '@/locales'
 interface Props {
   workflow: Workflow.WorkflowInfo
+  viewType: string
 }
 interface Emit {
   (ev: 'showView', type: string): void
 }
 const props = withDefaults(defineProps<Props>(), {
   workflow: () => emptyWorkflowInfo(),
+  viewType: 'instanceList',
 })
 const emit = defineEmits<Emit>()
 const ms = useMessage()
 const wfStore = useWfStore()
 const authStore = useAuthStore()
 const userStore = useUserStore()
-const showViewType = ref<string>('instanceList')
+const showViewType = ref<string>(props.viewType)
+watch(() => props.viewType, (val) => {
+  showViewType.value = val
+})
 const submitting = ref<boolean>(false)
 const showApiKeyModal = ref(false)
 
@@ -77,20 +82,28 @@ function showEditView() {
 }
 
 async function onCopy() {
-  const { data: newWorkflow } = await api.workflowCopy(props.workflow.uuid)
-  wfStore.appendWorkflows([newWorkflow], true)
-  if (newWorkflow.warnings?.length) {
-    wfStore.markNodeWarnings(newWorkflow.uuid, new Map(
-      newWorkflow.warnings.map((warning: Workflow.WorkflowNodeWarning) => [warning.nodeUuid, warning.reason]),
-    ))
+  const loadingMsg = ms.loading(t('workflow.copying'), { duration: 0 })
+  try {
+    const { data: newWorkflow } = await api.workflowCopy(props.workflow.uuid)
+    wfStore.selectedType = 'mine'
+    wfStore.addWorkflowAndActive(newWorkflow)
+    if (newWorkflow.warnings?.length) {
+      wfStore.markNodeWarnings(newWorkflow.uuid, new Map(
+        newWorkflow.warnings.map((warning: Workflow.WorkflowNodeWarning) => [warning.nodeUuid, warning.reason]),
+      ))
+    }
+    if (newWorkflow.inaccessibleValuesCleared)
+      ms.warning(t('workflow.copyWithoutInaccessibleValues'), { duration: 10000, closable: true })
+    else
+      ms.success(t('workflow.copySuccess'))
+  } catch (e: any) {
+    ms.error(e?.message || e)
+  } finally {
+    loadingMsg.destroy()
   }
-  if (newWorkflow.sensitiveValuesCleared)
-    ms.warning(t('workflow.copyWithoutSensitiveValues'), { duration: 10000, closable: true })
-  else
-    ms.success(t('workflow.copySuccess'))
 }
 
-function handleSelect(key: string | number) {
+async function handleSelect(key: string | number) {
   if (submitting.value)
     return
   submitting.value = true
@@ -98,7 +111,7 @@ function handleSelect(key: string | number) {
     if (key === 'edit')
       showEditView()
     else if (key === 'copy')
-      onCopy()
+      await onCopy()
     else if (key === 'api')
       extApiKey()
   } catch (e: any) {
