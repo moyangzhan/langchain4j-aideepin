@@ -511,3 +511,37 @@ values (replace(gen_random_uuid()::text, '-', ''), 'Keenable Search', 'streamabl
 - **search_web_pages**：搜索网页上的最新内容，可按站点和发布日期筛选。
 - **fetch_page_content**：将指定网址读取为简洁的 Markdown 内容。',
         true);
+
+-- A7s Analytics (A7s.ai)，远程 Streamable HTTP 服务，通过 Authorization Bearer 请求头鉴权
+insert into adi_mcp (uuid, title, transport_type, sse_url, sse_timeout, install_type, customized_param_definitions,
+                     website, remark, is_enable)
+values (replace(gen_random_uuid()::text, '-', ''), 'A7s Analytics (A7s.ai)', 'streamable_http',
+        'https://a7s.ai/mcp', 30, 'remote',
+        '[
+          {
+            "name": "A7S_API_KEY",
+            "title": "A7s Analytics (A7s.ai) API 密钥",
+            "require_encrypt": true,
+            "bind_type": "header",
+            "bind_name": "Authorization",
+            "bind_value_template": "Bearer {value}"
+          }
+        ]', 'https://a7s.ai',
+        '# A7s Analytics (A7s.ai) MCP
+
+远程 MCP 服务，提供隐私优先的网站流量分析、AI 爬虫与 GEO 可见度、Google Search Console、Cloudflare 边缘日志与收入归因查询能力。
+
+## 配置步骤
+
+1. 访问 [a7s.ai](https://a7s.ai)，在 **Settings -> API Keys**（设置 → API Keys）中创建工作区 API 密钥（`a7s_...`）；永久免费层（Free）包含 5 个站点、每月 10 万人类 PV 以及每月 100 次 MCP/API 查询。
+2. 配置本服务时将密钥填入 `A7S_API_KEY`。该密钥会加密存储，并通过 `Authorization: Bearer` 请求头发送，不会出现在 URL 中。
+3. 新建 API 密钥默认仅具备只读 `stats:read` 权限；如需写操作或按量计费类权限，可在 A7s.ai 工作区设置中单独开启。详情请参阅 [MCP 文档](https://a7s.ai/docs/mcp)。
+
+## 代表性只读工具（`stats:read`）
+
+- **list_sites** / **get_workspace_overview**：列出可访问站点及多站点流量与收入汇总。
+- **get_top_stats** / **get_timeseries** / **get_breakdown**：查询访客数、浏览量、流量来源、页面、UTM 参数及周期对比。
+- **get_ai_readers** / **get_realtime**：查看 AI 爬虫、抓取器、浏览器代理以及实时访问动态。
+- **get_search_console_summary** / **get_seo_opportunities**：查询 Google Search Console 指标与 SEO 机会雷达。
+- **get_cloudflare_ai_crawlers** / **get_revenue**：查看边缘 AI 爬虫访问路径与归因收入（取决于套餐及对应集成配置）。',
+        true);
