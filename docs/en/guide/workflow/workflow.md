@@ -19,7 +19,7 @@ The **Apps** menu item is the workflow feature: visually orchestrate processing 
 | Node | Display name |
 | Title (required) | App name, e.g. "Translator" |
 | Remark | Purpose |
-| Public | Others can see and copy it once public; passwords, API keys and knowledge bases you have no access to are not carried over to copies |
+| Public | Others can see and copy it once public; when someone copies it, content in the nodes that they have no access to (such as passwords, API keys or knowledge bases) is not copied — see Inaccessible Data on Copy below |
 
 3. Confirm to enter the app page.
 
@@ -34,7 +34,21 @@ Buttons in the edit dialog:
 | Delete | Confirms "Inputs and outputs will be deleted together. Continue?" — run history goes too |
 
 > [!NOTE]
-> Non-creators opening a public app get view-only mode — the save button is disabled with "Only the workflow's creator can save". To modify someone else's app, use **Copy** in the more menu to get your own editable copy. The copy leaves out the passwords and API keys entered in the nodes, and clears knowledge base references you have no access to; fill them in again before running it.
+> Non-creators opening a public app get view-only mode — the save button is disabled with "Only the workflow's creator can save". To modify someone else's app, use **Copy** in the more menu to get your own editable copy. The copy leaves out the values in the nodes that the copier has no access to; fill them in again before running it.
+
+## Inaccessible Data on Copy
+
+When a workflow is copied, values in its nodes that the copier has no access to are left out: credentials such as passwords and API keys are always cleared, and a referenced knowledge base is cleared when the copier cannot read it.
+
+The nodes involved so far:
+
+| Node | Field |
+|---|---|
+| HTTP Request | header values: the common non-sensitive ones (accept, accept-encoding, accept-language, cache-control, connection, content-type, referer, user-agent) are kept; any other header keeps only its name and its value is cleared |
+| Mail Send | the sender's email password |
+| Knowledge Retrieval | the referenced knowledge base (cleared when the copier cannot read it) |
+
+Nodes whose values were left out of a copy are marked yellow, prompting you to fill them in again. At run time, a node that still references a knowledge base the runner cannot read fails as "Data not found".
 
 ## Layout
 

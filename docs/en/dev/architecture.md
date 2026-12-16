@@ -161,6 +161,8 @@ Build automated AI processing pipelines through visual orchestration of processi
 
 > The table above is an architectural summary; the workflow canvas currently offers 17 node types — see the [User Guide · Apps & Workflows](../guide/workflow/workflow.md).
 
+**Adding a node type**: a node type is a row in `adi_workflow_component` whose name is declared in `WfComponentNameEnum`, plus its runtime node class. Before shipping one, check the new node's `nodeConfig` for values that external users must not see: the public listing (`/workflow/public/search`) and copies made by users without access are produced through `WorkflowNodeService.withoutInaccessibleValues`, where a component name missing from the enum passes the config through untouched by default. If the node carries such values (credentials, private references), register a clearing case for it in that switch — otherwise anyone reading the public listing sees them.
+
 **Workflow and Chat Relationship**: Workflows can internally search knowledge bases, call MCP tools and generate answers; users run workflows from the "Apps" page or trigger them via the open API.
 
 ### 2.4 MCP (Model Context Protocol)
