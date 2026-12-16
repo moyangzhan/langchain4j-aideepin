@@ -65,8 +65,8 @@ declare namespace Workflow {
     userUuid: string
     userName: string
     createTime: string
-    sensitiveValuesCleared?: boolean
-    // 复制接口返回：凭证被清空的节点，用于在画布上标出需要重新填写的位置
+    inaccessibleValuesCleared?: boolean
+    // 复制接口返回：无权使用的内容被清空的节点，用于在画布上标出需要重新填写的位置
     warnings?: WorkflowNodeWarning[]
 
     deleteNodes: string[]

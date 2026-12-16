@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { NAvatar, NButton, NDivider, NFlex, NFormItem, NInput, NModal, NPopconfirm, NSwitch, NTag, NTooltip, useMessage } from 'naive-ui'
 import { SvgIcon } from '@/components/common'
 import defaultAvatar from '@/assets/avatar.jpg'
-import { useAuthStore, useUserStore, useWfStore } from '@/store'
+import { useAppStore, useAuthStore, useUserStore, useWfStore } from '@/store'
 import api from '@/api'
 import { t } from '@/locales'
 import { emptyWorkflowInfo } from '@/utils/functions'
@@ -11,6 +11,7 @@ import { emptyWorkflowInfo } from '@/utils/functions'
 const saving = ref<boolean>(false)
 const tmpWorkflow = ref<Workflow.WorkflowInfo>(emptyWorkflowInfo())
 
+const appStore = useAppStore()
 const wfStore = useWfStore()
 const userStore = useUserStore()
 const authStore = useAuthStore()
@@ -82,6 +83,12 @@ const title = computed(() => {
     return t('common.edit')
   else
     return t('common.view')
+})
+
+const DOCS_BASE = 'https://moyangzhan.github.io/langchain4j-aideepin'
+const inaccessibleContentDocUrl = computed(() => {
+  const lang = appStore.language === 'en-US' ? 'en' : 'cn'
+  return `${DOCS_BASE}/${lang}/guide/workflow/workflow.html#${t('workflow.inaccessibleContentAnchor')}`
 })
 
 onMounted(() => {
@@ -157,7 +164,10 @@ watch(() => wfStore.createOrEditWfUuid, (val) => {
             </NSwitch>
           </NFormItem>
           <div class="text-xs text-gray-400">
-            {{ t('workflow.isPublicTip') }}
+            {{ t('workflow.isPublicTipPrefix') }}<a
+              :href="inaccessibleContentDocUrl" target="_blank" rel="noopener noreferrer"
+              class="text-blue-500 underline" :title="t('workflow.inaccessibleContentLinkTip')"
+            >{{ t('workflow.inaccessibleContentLink') }}</a>{{ t('workflow.isPublicTipSuffix') }}
           </div>
           <div class="flex justify-end space-x-4">
             <NButton
