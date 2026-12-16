@@ -70,7 +70,7 @@ class WfNodeWarningsTest {
 
     @Test
     void httpRequestNodesAreCheckedAndCarryTheirIdentity() {
-        List<WfNodeWarning> warnings = WfNodeWarnings.checkAll(List.of(
+        List<WfNodeWarning> warnings = WfNodeWarnings.checkAllOnSave(List.of(
                         node("node-denied", "调用外部接口", HTTP_COMPONENT_ID, "http://evil.example.com/api"),
                         node("node-fine", "正常请求", HTTP_COMPONENT_ID, "https://api.example.com/")),
                 List.of(component(HTTP_COMPONENT_ID, "HttpRequest", "{\"acl_deny_hosts\":[\"evil.example.com\"]}")), user);
@@ -82,12 +82,12 @@ class WfNodeWarningsTest {
     void otherComponentsAndUnknownComponentsYieldNoWarning() {
         List<WorkflowComponent> components = List.of(component(ANSWER_COMPONENT_ID, "Answer", null));
 
-        assertTrue(WfNodeWarnings.checkAll(
+        assertTrue(WfNodeWarnings.checkAllOnSave(
                 List.of(node("node-answer", "回答", ANSWER_COMPONENT_ID, "http://evil.example.com/")), components, user).isEmpty());
-        assertTrue(WfNodeWarnings.checkAll(
+        assertTrue(WfNodeWarnings.checkAllOnSave(
                 List.of(node("node-retired", "已停用的组件", 999L, "http://evil.example.com/")), components, user).isEmpty());
-        assertTrue(WfNodeWarnings.checkAll(List.of(), components, user).isEmpty());
-        assertTrue(WfNodeWarnings.checkAll(null, components, user).isEmpty());
+        assertTrue(WfNodeWarnings.checkAllOnSave(List.of(), components, user).isEmpty());
+        assertTrue(WfNodeWarnings.checkAllOnSave(null, components, user).isEmpty());
     }
 
     @Test
@@ -95,7 +95,7 @@ class WfNodeWarningsTest {
         List<WorkflowComponent> components =
                 List.of(component(HTTP_COMPONENT_ID, "HttpRequest", "{\"acl_deny_hosts\":[\"evil.example.com\"]}"));
 
-        List<WfNodeWarning> warnings = WfNodeWarnings.checkAll(
+        List<WfNodeWarning> warnings = WfNodeWarnings.checkAllOnSave(
                 List.of(node("node-denied", "调用外部接口", HTTP_COMPONENT_ID, "http://evil.example.com/api")),
                 components, null);
 
@@ -107,7 +107,7 @@ class WfNodeWarningsTest {
         long kbComponentId = 29L;
         WfNodeDto node = knowledgeNode("node-kb", "知识检索", kbComponentId, "private-kb", "alice's kb");
 
-        assertTrue(WfNodeWarnings.checkAll(
+        assertTrue(WfNodeWarnings.checkAllOnSave(
                 List.of(node), List.of(component(kbComponentId, "KnowledgeRetrieval", null)), null).isEmpty());
         verifyNoInteractions(knowledgeBaseService);
     }
@@ -117,7 +117,7 @@ class WfNodeWarningsTest {
         List<WorkflowComponent> components =
                 List.of(component(HTTP_COMPONENT_ID, "HttpRequest", "{\"acl_deny_hosts\":[\"evil.example.com\"]}"));
 
-        assertTrue(WfNodeWarnings.checkAll(List.of(
+        assertTrue(WfNodeWarnings.checkAllOnSave(List.of(
                 node("node-empty", "还没填地址", HTTP_COMPONENT_ID, ""),
                 node("node-relative", "相对路径", HTTP_COMPONENT_ID, "/relative/path"),
                 node("node-bad-url", "地址还没填完", HTTP_COMPONENT_ID, "http://a b/")), components, user).isEmpty());
@@ -129,7 +129,7 @@ class WfNodeWarningsTest {
         broken.setNodeConfig(null);
         WfNodeDto refused = node("node-denied", "调用外部接口", HTTP_COMPONENT_ID, "http://evil.example.com/api");
 
-        List<WfNodeWarning> warnings = WfNodeWarnings.checkAll(List.of(broken, refused),
+        List<WfNodeWarning> warnings = WfNodeWarnings.checkAllOnSave(List.of(broken, refused),
                 List.of(component(HTTP_COMPONENT_ID, "HttpRequest", "{\"acl_deny_hosts\":[\"evil.example.com\"]}")), user);
 
         assertEquals(List.of(warning("node-denied", "调用外部接口", "http://evil.example.com", "host denied")), warnings);
@@ -142,7 +142,7 @@ class WfNodeWarningsTest {
         doThrow(new BaseException(ErrorEnum.A_DATA_NOT_FOUND))
                 .when(knowledgeBaseService).checkReadPrivilege(user, "private-kb");
 
-        List<WfNodeWarning> warnings = WfNodeWarnings.checkAll(
+        List<WfNodeWarning> warnings = WfNodeWarnings.checkAllOnSave(
                 List.of(node), List.of(component(kbComponentId, "KnowledgeRetrieval", null)), user);
 
         assertEquals(List.of(warning("node-kb", "知识检索", "alice's kb", "not readable")), warnings);
@@ -153,7 +153,7 @@ class WfNodeWarningsTest {
         long kbComponentId = 29L;
         WfNodeDto node = knowledgeNode("node-kb", "知识检索", kbComponentId, "shared-kb", "shared kb");
 
-        assertTrue(WfNodeWarnings.checkAll(
+        assertTrue(WfNodeWarnings.checkAllOnSave(
                 List.of(node), List.of(component(kbComponentId, "KnowledgeRetrieval", null)), user).isEmpty());
     }
 

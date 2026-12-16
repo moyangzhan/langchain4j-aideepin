@@ -33,11 +33,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 运行入口的归属校验：用户不可用的工作流按不存在处理，可用的才进入启用状态检查和执行。
- * <p>
- * Ownership checks of the run entry points: a workflow the user may not use is reported as missing,
- * and only a usable one reaches the enabled check and the run.
- * </p>
+ * Ownership checks of the run entry points: an inaccessible workflow is reported as missing,
+ * and only an accessible one reaches the enabled check and the run.
  */
 class WorkflowStarterAccessTest {
 
@@ -90,8 +87,8 @@ class WorkflowStarterAccessTest {
     }
 
     @Test
-    void streamingAnswersNotFoundForAWorkflowTheUserMayNotUse() {
-        when(workflowService.getUsableByUuid(stranger, WF_UUID)).thenReturn(null);
+    void streamingAnswersNotFoundForAnInaccessibleWorkflow() {
+        when(workflowService.getAccessibleByUuid(stranger, WF_UUID)).thenReturn(null);
 
         starter.streaming(stranger, WF_UUID, List.of());
 
@@ -100,9 +97,9 @@ class WorkflowStarterAccessTest {
     }
 
     @Test
-    void streamingStartsTheWorkflowWhenTheUserMayUseIt() {
+    void streamingStartsTheWorkflowWhenItIsAccessible() {
         Workflow workflow = workflow(true);
-        when(workflowService.getUsableByUuid(owner, WF_UUID)).thenReturn(workflow);
+        when(workflowService.getAccessibleByUuid(owner, WF_UUID)).thenReturn(workflow);
 
         starter.streaming(owner, WF_UUID, List.of());
 
@@ -110,8 +107,8 @@ class WorkflowStarterAccessTest {
     }
 
     @Test
-    void streamingChecksTheEnabledStateOnlyOfAUsableWorkflow() {
-        when(workflowService.getUsableByUuid(stranger, WF_UUID)).thenReturn(workflow(false));
+    void streamingChecksTheEnabledStateOnlyOfAnAccessibleWorkflow() {
+        when(workflowService.getAccessibleByUuid(stranger, WF_UUID)).thenReturn(workflow(false));
 
         starter.streaming(stranger, WF_UUID, List.of());
 
@@ -120,8 +117,8 @@ class WorkflowStarterAccessTest {
     }
 
     @Test
-    void blockingThrowsNotFoundForAWorkflowTheUserMayNotUse() {
-        when(workflowService.getUsableByUuid(stranger, WF_UUID)).thenReturn(null);
+    void blockingThrowsNotFoundForAnInaccessibleWorkflow() {
+        when(workflowService.getAccessibleByUuid(stranger, WF_UUID)).thenReturn(null);
 
         BaseException exception = assertThrows(BaseException.class, () -> starter.blocking(stranger, WF_UUID, List.of()));
 
@@ -130,8 +127,8 @@ class WorkflowStarterAccessTest {
     }
 
     @Test
-    void blockingChecksTheEnabledStateOnlyOfAUsableWorkflow() {
-        when(workflowService.getUsableByUuid(owner, WF_UUID)).thenReturn(workflow(false));
+    void blockingChecksTheEnabledStateOnlyOfAnAccessibleWorkflow() {
+        when(workflowService.getAccessibleByUuid(owner, WF_UUID)).thenReturn(workflow(false));
 
         BaseException exception = assertThrows(BaseException.class, () -> starter.blocking(owner, WF_UUID, List.of()));
 

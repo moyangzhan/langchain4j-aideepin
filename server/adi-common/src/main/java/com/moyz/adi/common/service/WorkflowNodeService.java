@@ -61,15 +61,15 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
         return listDtoByWfId(workflowId, true);
     }
 
-    public List<WfNodeDto> listDtoByWfId(long workflowId, boolean includeSensitiveValues) {
+    public List<WfNodeDto> listDtoByWfId(long workflowId, boolean includeInaccessibleValues) {
         List<WorkflowNode> workflowNodeList = ChainWrappers.lambdaQueryChain(baseMapper)
                 .eq(WorkflowNode::getWorkflowId, workflowId)
                 .eq(WorkflowNode::getIsDeleted, false)
                 .list();
-        if (includeSensitiveValues) {
+        if (includeInaccessibleValues) {
             workflowNodeList.forEach(this::checkAndDecrypt);
         } else {
-            workflowNodeList.forEach(node -> node.setNodeConfig(withoutSensitiveValues(node).nodeConfig()));
+            workflowNodeList.forEach(node -> node.setNodeConfig(withoutInaccessibleValues(node, null).nodeConfig()));
         }
         return MPPageUtil.convertToList(workflowNodeList, WfNodeDto.class, (source, target) -> {
             target.setInputConfig((ObjectNode) JsonUtil.classToJsonNode(source.getInputConfig()));
@@ -98,40 +98,46 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
     }
 
     /**
-     * 复制结果：副本里的节点，以及敏感信息被清空的节点，键是源 uuid、值是节点标题。
-     * <p>
-     * Result of a copy: the copied nodes, and the nodes whose sensitive values were cleared, keyed
-     * by source uuid with the node title as the value.
-     * </p>
+     * A node whose inaccessible values were cleared during a copy:
+     * the source node title and the component whose clearing rule fired,
+     * so the copy response can name the matching reason.
      */
-    public record CopyResult(List<WorkflowNode> nodes, Map<String, String> clearedSensitiveValues) {
+    public record ClearedInaccessibleValue(String nodeTitle, WfComponentNameEnum componentName) {
     }
 
-    public CopyResult copyByWorkflowId(long workflowId, long targetWorkflowId, boolean includeSensitiveValues) {
-        return copyByWorkflowId(workflowId, targetWorkflowId, includeSensitiveValues, ThreadContext.getCurrentUser());
+    /**
+     * Result of a copy: the copied nodes, and the nodes whose inaccessible values were cleared,
+     * keyed by source uuid.
+     */
+    public record CopyResult(List<WorkflowNode> nodes, Map<String, ClearedInaccessibleValue> clearedInaccessibleValues) {
     }
 
-    public CopyResult copyByWorkflowId(long workflowId, long targetWorkflowId, boolean includeSensitiveValues, User copier) {
+    public CopyResult copyByWorkflowId(long workflowId, long targetWorkflowId, boolean includeInaccessibleValues) {
+        return copyByWorkflowId(workflowId, targetWorkflowId, includeInaccessibleValues, ThreadContext.getCurrentUser());
+    }
+
+    public CopyResult copyByWorkflowId(long workflowId, long targetWorkflowId, boolean includeInaccessibleValues, User copier) {
         List<WorkflowNode> result = new ArrayList<>();
-        Map<String, String> clearedSensitiveValues = new HashMap<>();
+        Map<String, ClearedInaccessibleValue> clearedInaccessibleValues = new HashMap<>();
         ChainWrappers.lambdaQueryChain(baseMapper)
                 .eq(WorkflowNode::getWorkflowId, workflowId)
                 .eq(WorkflowNode::getIsDeleted, false)
                 .list()
-                .forEach(node -> result.add(copyNode(targetWorkflowId, node, includeSensitiveValues, clearedSensitiveValues, copier)));
-        return new CopyResult(result, clearedSensitiveValues);
+                .forEach(node -> result.add(copyNode(targetWorkflowId, node, includeInaccessibleValues, clearedInaccessibleValues, copier)));
+        return new CopyResult(result, clearedInaccessibleValues);
     }
 
-    private WorkflowNode copyNode(Long targetWorkflowId, WorkflowNode sourceNode, boolean includeSensitiveValues,
-                                  Map<String, String> clearedSensitiveValues, User copier) {
+    private WorkflowNode copyNode(Long targetWorkflowId, WorkflowNode sourceNode, boolean includeInaccessibleValues,
+                                  Map<String, ClearedInaccessibleValue> clearedInaccessibleValues, User copier) {
         WorkflowNode newNode = new WorkflowNode();
         BeanUtils.copyProperties(sourceNode, newNode, "id", "createTime", "updateTime");
         newNode.setWorkflowId(targetWorkflowId);
-        if (!includeSensitiveValues) {
-            SanitizedConfig sanitized = withoutSensitiveValues(sourceNode, copier);
+        if (!includeInaccessibleValues) {
+            SanitizedConfig sanitized = withoutInaccessibleValues(sourceNode, copier);
             newNode.setNodeConfig(sanitized.nodeConfig());
-            if (sanitized.sensitiveValuesCleared()) {
-                clearedSensitiveValues.put(sourceNode.getUuid(), sourceNode.getTitle());
+            if (null != sanitized.clearedComponent()) {
+                clearedInaccessibleValues.put(sourceNode.getUuid(),
+                        new ClearedInaccessibleValue(sourceNode.getTitle(), sanitized.clearedComponent()));
             }
         }
         baseMapper.insert(newNode);
@@ -175,8 +181,9 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
                 .findFirst()
                 .orElse(null);
         if (null == component) {
-            log.error("Node not found, uuid:{}, title:{}", workflowNode.getUuid(), workflowNode.getTitle());
-            throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
+            log.warn("Component is missing or disabled, skip encryption, uuid:{}, title:{}",
+                    workflowNode.getUuid(), workflowNode.getTitle());
+            return;
         }
         if (component.getName().equals(WfComponentNameEnum.MAIL_SEND.getName())) {
 
@@ -203,16 +210,22 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
                 .findFirst()
                 .orElse(null);
         if (null == component) {
-            log.error("Node not found, uuid:{}, title:{}", workflowNode.getUuid(), workflowNode.getTitle());
-            throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
+            log.warn("Component is missing or disabled, skip decryption, uuid:{}, title:{}",
+                    workflowNode.getUuid(), workflowNode.getTitle());
+            return;
         }
         if (component.getName().equals(WfComponentNameEnum.MAIL_SEND.getName())) {
             MailSendNodeConfig mailSendNodeConfig = JsonUtil.fromJson(workflowNode.getNodeConfig(), MailSendNodeConfig.class);
             if (null != mailSendNodeConfig && null != mailSendNodeConfig.getSender() && null != mailSendNodeConfig.getSender().getPassword()) {
                 String password = mailSendNodeConfig.getSender().getPassword();
                 if (StringUtils.isNotBlank(password)) {
-                    String decrypt = AesUtil.decrypt(password);
-                    mailSendNodeConfig.getSender().setPassword(decrypt);
+                    try {
+                        String decrypt = AesUtil.decrypt(password);
+                        mailSendNodeConfig.getSender().setPassword(decrypt);
+                    } catch (Exception e) {
+                        log.warn("Mail password is not decryptable, keep the stored value, uuid:{}",
+                                workflowNode.getUuid(), e);
+                    }
                 }
                 workflowNode.setNodeConfig((ObjectNode) JsonUtil.classToJsonNode(mailSendNodeConfig));
             }
@@ -220,46 +233,42 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
     }
 
     /**
-     * 清空后的节点配置，以及是否真的清掉了敏感信息。
-     * <p>
-     * The cleared node config, and whether anything sensitive was actually cleared.
-     * </p>
+     * The cleared node config, and the component whose clearing rule fired;
+     * null when nothing was cleared.
      */
-    private record SanitizedConfig(ObjectNode nodeConfig, boolean sensitiveValuesCleared) {
-    }
-
-    private SanitizedConfig withoutSensitiveValues(WorkflowNode node) {
-        return withoutSensitiveValues(node, null);
+    private record SanitizedConfig(ObjectNode nodeConfig, WfComponentNameEnum clearedComponent) {
     }
 
     /**
-     * Returns a copy of the node config without the sensitive values the reader has no access to;
+     * Returns a copy of the node config without the values the reader has no access to;
      * the argument is left untouched.
      * A node whose component no longer exists gets an empty node config.
      * A null reader clears only the sensitive values each node type declares;
      * with a reader, references to knowledge bases the reader cannot read are cleared as well.
+     * A component name missing from {@link WfComponentNameEnum} leaves the config untouched;
+     * a node type carrying values external users must not see needs a clearing case in the switch.
      *
      * @param reader the copier, or null to clear sensitive values only
      */
-    private SanitizedConfig withoutSensitiveValues(WorkflowNode node, User reader) {
+    private SanitizedConfig withoutInaccessibleValues(WorkflowNode node, User reader) {
         String componentName = componentName(node.getWorkflowComponentId());
         if (null == componentName) {
-            return new SanitizedConfig(JsonUtil.createObjectNode(), false);
+            return new SanitizedConfig(JsonUtil.createObjectNode(), null);
         }
         ObjectNode nodeConfig = null == node.getNodeConfig()
                 ? JsonUtil.createObjectNode()
                 : node.getNodeConfig().deepCopy();
         WfComponentNameEnum name = WfComponentNameEnum.getByName(componentName);
         if (null == name) {
-            return new SanitizedConfig(nodeConfig, false);
+            return new SanitizedConfig(nodeConfig, null);
         }
-        boolean cleared = switch (name) {
-            case MAIL_SEND -> MailSendNode.clearSensitiveValues(nodeConfig);
-            case HTTP_REQUEST -> HttpRequestNode.clearSensitiveValues(nodeConfig);
-            case KNOWLEDGE_RETRIEVER -> null != reader && clearUnreadableKnowledgeBase(nodeConfig, reader);
-            default -> false;
+        WfComponentNameEnum clearedComponent = switch (name) {
+            case MAIL_SEND -> MailSendNode.clearSensitiveValues(nodeConfig) ? name : null;
+            case HTTP_REQUEST -> HttpRequestNode.clearSensitiveValues(nodeConfig) ? name : null;
+            case KNOWLEDGE_RETRIEVER -> null != reader && clearUnreadableKnowledgeBase(nodeConfig, reader) ? name : null;
+            default -> null;
         };
-        return new SanitizedConfig(nodeConfig, cleared);
+        return new SanitizedConfig(nodeConfig, clearedComponent);
     }
 
     /**
@@ -282,11 +291,8 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
     }
 
     /**
-     * 取节点对应的组件名称，组件被停用时也能取到；组件不存在时返回 null。
-     * <p>
-     * Returns the name of a node's component, disabled components included, or null when the
-     * component does not exist.
-     * </p>
+     * Returns the name of a node's component, disabled components included,
+     * or null when the component does not exist.
      */
     private String componentName(Long componentId) {
         WorkflowComponent component = workflowComponentService.getAllEnable().stream()

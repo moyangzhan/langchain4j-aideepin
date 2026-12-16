@@ -27,12 +27,12 @@ public final class WfNodeWarnings {
     }
 
     /**
-     * Runs the save-time check on every node and returns those worth a warning.
+     * Runs the save-time check on every node and returns the nodes with a warning.
      * Nodes whose component is disabled or deleted are skipped.
      *
      * @param user the saver, or null to run only the checks that need no identity
      */
-    public static List<WfNodeWarning> checkAll(List<WfNodeDto> nodes, List<WorkflowComponent> enabledComponents, User user) {
+    public static List<WfNodeWarning> checkAllOnSave(List<WfNodeDto> nodes, List<WorkflowComponent> enabledComponents, User user) {
         if (null == nodes || nodes.isEmpty()) {
             return List.of();
         }
@@ -46,7 +46,7 @@ public final class WfNodeWarnings {
             }
             WfNodeWarning warning;
             try {
-                warning = check(component, node, user);
+                warning = checkOnSave(component, node, user);
             } catch (RuntimeException e) {
                 log.warn("Save-time check failed, node uuid:{}, title:{}", node.getUuid(), node.getTitle(), e);
                 continue;
@@ -58,7 +58,7 @@ public final class WfNodeWarnings {
         return warnings;
     }
 
-    private static WfNodeWarning check(WorkflowComponent component, WfNodeDto node, User user) {
+    private static WfNodeWarning checkOnSave(WorkflowComponent component, WfNodeDto node, User user) {
         WfComponentNameEnum name = WfComponentNameEnum.getByName(component.getName());
         if (null == name) {
             return null;

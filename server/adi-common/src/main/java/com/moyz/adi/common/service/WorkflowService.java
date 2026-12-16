@@ -96,8 +96,8 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
 
     private WorkflowResp doCopy(String wfUuid) {
         User currentUser = ThreadContext.getCurrentUser();
-        Workflow sourceWorkflow = getUsableOrThrow(currentUser, wfUuid);
-        boolean includeSensitiveValues = Boolean.TRUE.equals(currentUser.getIsAdmin())
+        Workflow sourceWorkflow = getAccessibleOrThrow(currentUser, wfUuid);
+        boolean includeInaccessibleValues = Boolean.TRUE.equals(currentUser.getIsAdmin())
                 || currentUser.getId().equals(sourceWorkflow.getUserId());
         Workflow newWorkflow = new Workflow();
         newWorkflow.setUuid(UuidUtil.createShort());
@@ -107,7 +107,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         newWorkflow.setIsEnable(true);
         baseMapper.insert(newWorkflow);
 
-        WorkflowNodeService.CopyResult copyResult = workflowNodeService.copyByWorkflowId(sourceWorkflow.getId(), newWorkflow.getId(), includeSensitiveValues, currentUser);
+        WorkflowNodeService.CopyResult copyResult = workflowNodeService.copyByWorkflowId(sourceWorkflow.getId(), newWorkflow.getId(), includeInaccessibleValues, currentUser);
         List<WorkflowNode> newNodes = copyResult.nodes();
         List<WorkflowEdge> newEdges = workflowEdgeService.copyByWorkflowId(sourceWorkflow.getId(), newWorkflow.getId());
 
@@ -164,31 +164,43 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         workflowNodeService.updateBatchById(updateNodes);
         workflowEdgeService.updateBatchById(updateEdges);
 
-        WorkflowResp workflowResp = changeWorkflowToDTO(newWorkflow, includeSensitiveValues);
-        workflowResp.setSensitiveValuesCleared(!includeSensitiveValues);
-        workflowResp.setWarnings(clearedSensitiveValueWarnings(copyResult, tmpNodes));
+        WorkflowResp workflowResp = changeWorkflowToDTO(newWorkflow, includeInaccessibleValues);
+        workflowResp.setInaccessibleValuesCleared(!includeInaccessibleValues);
+        workflowResp.setWarnings(clearedInaccessibleValueWarnings(copyResult, tmpNodes));
         return workflowResp;
     }
 
     /**
-     * Builds a warning for every node whose sensitive values were cleared,
+     * Builds a warning for every node whose inaccessible values were cleared,
      * carrying the copy's new node uuid, so the canvas can mark it.
+     * The reason varies by node type: HTTP request headers, the mail sender password,
+     * the knowledge base reference, or the generic message for everything else.
      */
-    private List<WfNodeWarning> clearedSensitiveValueWarnings(WorkflowNodeService.CopyResult copyResult, List<TmpNode> tmpNodes) {
-        if (copyResult.clearedSensitiveValues().isEmpty()) {
+    private List<WfNodeWarning> clearedInaccessibleValueWarnings(WorkflowNodeService.CopyResult copyResult, List<TmpNode> tmpNodes) {
+        if (copyResult.clearedInaccessibleValues().isEmpty()) {
             return List.of();
         }
-        String reason = SpringUtil.getMessage(ErrorEnum.A_WF_SENSITIVE_VALUES_NOT_COPIED.getInfo());
         return tmpNodes.stream()
-                .filter(tmpNode -> copyResult.clearedSensitiveValues().containsKey(tmpNode.getOldUuid()))
+                .filter(tmpNode -> copyResult.clearedInaccessibleValues().containsKey(tmpNode.getOldUuid()))
                 .map(tmpNode -> {
+                    WorkflowNodeService.ClearedInaccessibleValue cleared = copyResult.clearedInaccessibleValues().get(tmpNode.getOldUuid());
                     WfNodeWarning warning = new WfNodeWarning();
                     warning.setNodeUuid(tmpNode.getNewUuid());
-                    warning.setNodeTitle(copyResult.clearedSensitiveValues().get(tmpNode.getOldUuid()));
-                    warning.setReason(reason);
+                    warning.setNodeTitle(cleared.nodeTitle());
+                    warning.setReason(reason(cleared.componentName()));
                     return warning;
                 })
                 .toList();
+    }
+
+    private String reason(WfComponentNameEnum componentName) {
+        ErrorEnum errorEnum = switch (componentName) {
+            case HTTP_REQUEST -> ErrorEnum.A_WF_HTTP_HEADERS_NOT_COPIED;
+            case MAIL_SEND -> ErrorEnum.A_WF_MAIL_PASSWORD_NOT_COPIED;
+            case KNOWLEDGE_RETRIEVER -> ErrorEnum.A_WF_KB_NOT_COPIED;
+            default -> ErrorEnum.A_WF_INACCESSIBLE_VALUES_NOT_COPIED;
+        };
+        return SpringUtil.getMessage(errorEnum.getInfo());
     }
 
     public void setPublic(String wfUuid, Boolean isPublic) {
@@ -205,7 +217,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         }
         ChainWrappers.lambdaUpdateChain(baseMapper)
                 .eq(Workflow::getUuid, wfUuid)
-                .eq(!ThreadContext.getCurrentUser().getIsAdmin(), Workflow::getUserId, ThreadContext.getCurrentUserId())
+                .eq(!Boolean.TRUE.equals(ThreadContext.getCurrentUser().getIsAdmin()), Workflow::getUserId, ThreadContext.getCurrentUserId())
                 .set(Workflow::getTitle, title)
                 .set(Workflow::getRemark, remark)
                 .set(null != isPublic, Workflow::getIsPublic, isPublic)
@@ -225,7 +237,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
 
         Workflow workflow2 = getOrThrow(req.getUuid());
         WorkflowResp workflowResp = changeWorkflowToDTO(workflow2);
-        workflowResp.setWarnings(WfNodeWarnings.checkAll(workflowResp.getNodes(), workflowComponentService.getAllEnable(), ThreadContext.getCurrentUser()));
+        workflowResp.setWarnings(WfNodeWarnings.checkAllOnSave(workflowResp.getNodes(), workflowComponentService.getAllEnable(), ThreadContext.getCurrentUser()));
         return workflowResp;
     }
 
@@ -250,45 +262,33 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
     }
 
     /**
-     * 判断用户能否使用某个工作流，按顺序判断，命中即停：
-     * 1. 管理员可用任何工作流
-     * 2. 创建者可用自己的
-     * 3. 其它用户只能用已公开的
-     * <p>
-     * Whether a user may use a workflow; the first match wins:
-     * 1. admins may use any workflow
-     * 2. the creator may use their own
-     * 3. anyone else may use it only when it is public
-     * </p>
+     * Whether the workflow is accessible to a user; the first match wins:
+     * 1. admins have access to any workflow
+     * 2. the creator has access to their own
+     * 3. anyone else has access only when it is public
      */
-    public static boolean mayUse(User user, Workflow workflow) {
+    public static boolean isAccessible(User user, Workflow workflow) {
         return Boolean.TRUE.equals(user.getIsAdmin())
                 || user.getId().equals(workflow.getUserId())
                 || Boolean.TRUE.equals(workflow.getIsPublic());
     }
 
     /**
-     * 按 uuid 取用户可用的工作流，不存在或不可用时返回 null。
-     * <p>
-     * Returns the workflow with the uuid when the user may use it, otherwise null.
-     * </p>
+     * Returns the workflow with the uuid when it is accessible to the user, otherwise null.
      */
-    public Workflow getUsableByUuid(User user, String uuid) {
+    public Workflow getAccessibleByUuid(User user, String uuid) {
         Workflow workflow = getByUuid(uuid);
-        return null != workflow && mayUse(user, workflow) ? workflow : null;
+        return null != workflow && isAccessible(user, workflow) ? workflow : null;
     }
 
     /**
-     * 按 uuid 取用户可用的工作流，不存在或不可用时抛出 {@link ErrorEnum#A_WF_NOT_FOUND}。
-     * 不可用和不存在使用相同的响应，不透露别人的工作流是否存在。
-     * <p>
-     * Returns the workflow with the uuid when the user may use it, otherwise throws
-     * {@link ErrorEnum#A_WF_NOT_FOUND}. A workflow the user may not use answers exactly like a
-     * missing one, so the existence of other users' workflows is not disclosed.
-     * </p>
+     * Returns the workflow with the uuid when it is accessible to the user,
+     * otherwise throws {@link ErrorEnum#A_WF_NOT_FOUND}.
+     * A workflow inaccessible to the user answers exactly like a missing one,
+     * so the existence of other users' workflows is not disclosed.
      */
-    public Workflow getUsableOrThrow(User user, String uuid) {
-        Workflow workflow = getUsableByUuid(user, uuid);
+    public Workflow getAccessibleOrThrow(User user, String uuid) {
+        Workflow workflow = getAccessibleByUuid(user, uuid);
         if (null == workflow) {
             throw new BaseException(ErrorEnum.A_WF_NOT_FOUND);
         }
@@ -302,7 +302,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
                 .eq(null != isPublic, Workflow::getIsPublic, isPublic)
                 .eq(null != isEnable, Workflow::getIsEnable, isEnable)
                 .like(StringUtils.isNotBlank(keyword), Workflow::getTitle, keyword)
-                .eq(!user.getIsAdmin(), Workflow::getUserId, user.getId())
+                .eq(!Boolean.TRUE.equals(user.getIsAdmin()), Workflow::getUserId, user.getId())
                 .orderByDesc(Workflow::getUpdateTime)
                 .page(new Page<>(currentPage, pageSize));
         Page<WorkflowResp> result = new Page<>();
@@ -346,7 +346,7 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         Workflow workflow = PrivilegeUtil.checkAndGetByUuid(uuid, this.query(), ErrorEnum.A_WF_NOT_FOUND);
         ChainWrappers.lambdaUpdateChain(baseMapper)
                 .eq(Workflow::getId, workflow.getId())
-                .eq(!ThreadContext.getCurrentUser().getIsAdmin(), Workflow::getUserId, ThreadContext.getCurrentUserId())
+                .eq(!Boolean.TRUE.equals(ThreadContext.getCurrentUser().getIsAdmin()), Workflow::getUserId, ThreadContext.getCurrentUserId())
                 .set(Workflow::getIsEnable, enable)
                 .update();
     }
@@ -355,11 +355,11 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         return changeWorkflowToDTO(workflow, true);
     }
 
-    private WorkflowResp changeWorkflowToDTO(Workflow workflow, boolean includeSensitiveValues) {
+    private WorkflowResp changeWorkflowToDTO(Workflow workflow, boolean includeInaccessibleValues) {
         WorkflowResp workflowResp = new WorkflowResp();
         BeanUtils.copyProperties(workflow, workflowResp);
 
-        fillNodesAndEdges(workflowResp, includeSensitiveValues);
+        fillNodesAndEdges(workflowResp, includeInaccessibleValues);
         User user = userService.getById(workflow.getUserId());
         if (null != user) {
             workflowResp.setUserUuid(user.getUuid());
@@ -368,8 +368,8 @@ public class WorkflowService extends ServiceImpl<WorkflowMapper, Workflow> {
         return workflowResp;
     }
 
-    private void fillNodesAndEdges(WorkflowResp workflowResp, boolean includeSensitiveValues) {
-        List<WfNodeDto> nodes = workflowNodeService.listDtoByWfId(workflowResp.getId(), includeSensitiveValues);
+    private void fillNodesAndEdges(WorkflowResp workflowResp, boolean includeInaccessibleValues) {
+        List<WfNodeDto> nodes = workflowNodeService.listDtoByWfId(workflowResp.getId(), includeInaccessibleValues);
         workflowResp.setNodes(nodes);
         List<WfEdgeReq> edges = workflowEdgeService.listDtoByWfId(workflowResp.getId());
         workflowResp.setEdges(edges);

@@ -13,6 +13,7 @@ import com.moyz.adi.common.mapper.WorkflowNodeMapper;
 import com.moyz.adi.common.util.AesUtil;
 import com.moyz.adi.common.util.JsonUtil;
 import com.moyz.adi.common.util.SpringUtil;
+import com.moyz.adi.common.workflow.WfComponentNameEnum;
 import com.moyz.adi.common.workflow.WfNodeInputConfig;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
@@ -41,11 +42,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * What happens to node config without sensitive values: the mail node's password,
- * the HTTP request node's header values and any knowledge base the copier cannot read are cleared,
- * everything else is kept as it is.
+ * What a stripped listing and a copy do to a node config: the mail node's password is cleared,
+ * the HTTP request node's header values are cleared except a whitelist of non-sensitive headers,
+ * a copy also drops a knowledge base the copier cannot read, and everything else is kept as it is.
  */
-class WorkflowNodeServiceSensitiveValueTest {
+class WorkflowNodeServiceValueClearingTest {
 
     private static final long WORKFLOW_ID = 7L;
 
@@ -106,7 +107,7 @@ class WorkflowNodeServiceSensitiveValueTest {
     }
 
     @Test
-    void listingWithoutSensitiveValuesClearsOnlyThoseValues() {
+    void listingWithoutInaccessibleValuesClearsOnlyTheSensitiveOnes() {
         String cipher = AesUtil.encrypt("secret");
         WorkflowNode mail = node("mail", MAIL_COMPONENT_ID, mailConfig(cipher));
         WorkflowNode http = node("http", HTTP_COMPONENT_ID,
@@ -129,7 +130,7 @@ class WorkflowNodeServiceSensitiveValueTest {
         assertEquals("Authorization", headers.get(0).get("name").asText());
         assertEquals("", headers.get(0).get("value").asText());
         assertEquals("Content-Type", headers.get(1).get("name").asText());
-        assertEquals("", headers.get(1).get("value").asText());
+        assertEquals("application/json", headers.get(1).get("value").asText());
         assertEquals("https://api.example.com", httpConfig.get("url").asText());
         assertEquals("{\"q\":\"{var}\"}", httpConfig.get("json_body").toString());
 
@@ -138,7 +139,7 @@ class WorkflowNodeServiceSensitiveValueTest {
     }
 
     @Test
-    void listingWithSensitiveValuesDecryptsTheMailPassword() {
+    void listingWithInaccessibleValuesDecryptsTheMailPassword() {
         when(nodeMapper.selectList(any())).thenReturn(List.of(node("mail", MAIL_COMPONENT_ID, mailConfig(AesUtil.encrypt("secret")))));
 
         List<WfNodeDto> nodes = service.listDtoByWfId(WORKFLOW_ID);
@@ -147,10 +148,20 @@ class WorkflowNodeServiceSensitiveValueTest {
     }
 
     @Test
-    void copyingWithoutSensitiveValuesStoresNone() {
+    void listingKeepsAnUndecryptablePasswordAsItIs() {
+        when(nodeMapper.selectList(any())).thenReturn(List.of(node("mail", MAIL_COMPONENT_ID, mailConfig("secret"))));
+
+        List<WfNodeDto> nodes = service.listDtoByWfId(WORKFLOW_ID);
+
+        assertEquals("secret", nodes.get(0).getNodeConfig().get("sender").get("password").asText());
+    }
+
+    @Test
+    void copyingWithoutInaccessibleValuesStoresNone() {
         WorkflowNode mail = node("mail", MAIL_COMPONENT_ID, mailConfig(AesUtil.encrypt("secret")));
         WorkflowNode http = node("http", HTTP_COMPONENT_ID,
-                "{\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer token\"}]}");
+                "{\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer token\"},"
+                        + "{\"name\":\"Content-Type\",\"value\":\"application/json\"}]}");
         when(nodeMapper.selectList(any())).thenReturn(List.of(mail, http));
 
         WorkflowNodeService.CopyResult result = service.copyByWorkflowId(WORKFLOW_ID, TARGET_WORKFLOW_ID, false);
@@ -159,31 +170,49 @@ class WorkflowNodeServiceSensitiveValueTest {
         assertFalse(copies.get(0).getNodeConfig().get("sender").has("password"));
         assertEquals("Authorization", copies.get(1).getNodeConfig().get("headers").get(0).get("name").asText());
         assertEquals("", copies.get(1).getNodeConfig().get("headers").get(0).get("value").asText());
+        assertEquals("application/json", copies.get(1).getNodeConfig().get("headers").get(1).get("value").asText());
         assertEquals("Bearer token", http.getNodeConfig().get("headers").get(0).get("value").asText());
         assertTrue(mail.getNodeConfig().get("sender").has("password"));
-        assertEquals(Set.of("mail", "http"), result.clearedSensitiveValues().keySet());
+        assertEquals(Set.of("mail", "http"), result.clearedInaccessibleValues().keySet());
+        assertEquals(WfComponentNameEnum.MAIL_SEND, result.clearedInaccessibleValues().get("mail").componentName());
+        assertEquals(WfComponentNameEnum.HTTP_REQUEST, result.clearedInaccessibleValues().get("http").componentName());
     }
 
     @Test
-    void copyingWithSensitiveValuesStoresTheNodesAsStored() {
+    void whitelistedHeaderValuesSurviveACopyWithoutAWarning() {
+        WorkflowNode http = node("http", HTTP_COMPONENT_ID,
+                "{\"headers\":[{\"name\":\"Content-Type\",\"value\":\"application/json\"},"
+                        + "{\"name\":\"ACCEPT\",\"value\":\"application/json\"}]}");
+        when(nodeMapper.selectList(any())).thenReturn(List.of(http));
+
+        WorkflowNodeService.CopyResult result = service.copyByWorkflowId(WORKFLOW_ID, TARGET_WORKFLOW_ID, false);
+
+        ObjectNode copiedConfig = insertedNodes().get(0).getNodeConfig();
+        assertEquals("application/json", copiedConfig.get("headers").get(0).get("value").asText());
+        assertEquals("application/json", copiedConfig.get("headers").get(1).get("value").asText());
+        assertTrue(result.clearedInaccessibleValues().isEmpty());
+    }
+
+    @Test
+    void copyingWithInaccessibleValuesStoresTheValuesAsIs() {
         String cipher = AesUtil.encrypt("secret");
         when(nodeMapper.selectList(any())).thenReturn(List.of(node("mail", MAIL_COMPONENT_ID, mailConfig(cipher))));
 
         WorkflowNodeService.CopyResult result = service.copyByWorkflowId(WORKFLOW_ID, TARGET_WORKFLOW_ID, true);
 
         assertEquals(cipher, insertedNodes().get(0).getNodeConfig().get("sender").get("password").asText());
-        assertTrue(result.clearedSensitiveValues().isEmpty());
+        assertTrue(result.clearedInaccessibleValues().isEmpty());
     }
 
     @Test
-    void aNodeWithoutSensitiveValuesIsNotReportedAsCleared() {
+    void aNodeWithoutValuesToClearIsNotReportedAsCleared() {
         when(nodeMapper.selectList(any())).thenReturn(List.of(
                 node("mail", MAIL_COMPONENT_ID, mailConfig("")),
                 node("answer", LLM_COMPONENT_ID, "{\"prompt\":\"Summarize {var}\"}")));
 
         WorkflowNodeService.CopyResult result = service.copyByWorkflowId(WORKFLOW_ID, TARGET_WORKFLOW_ID, false);
 
-        assertTrue(result.clearedSensitiveValues().isEmpty());
+        assertTrue(result.clearedInaccessibleValues().isEmpty());
     }
 
     @Test
@@ -199,7 +228,8 @@ class WorkflowNodeServiceSensitiveValueTest {
         assertEquals("", copiedConfig.get("knowledge_base_uuid").asText());
         assertEquals("", copiedConfig.get("knowledge_base_name").asText());
         assertEquals(0.6, copiedConfig.get("score").asDouble());
-        assertEquals(Set.of("kb"), result.clearedSensitiveValues().keySet());
+        assertEquals(Set.of("kb"), result.clearedInaccessibleValues().keySet());
+        assertEquals(WfComponentNameEnum.KNOWLEDGE_RETRIEVER, result.clearedInaccessibleValues().get("kb").componentName());
     }
 
     @Test
@@ -212,11 +242,11 @@ class WorkflowNodeServiceSensitiveValueTest {
         ObjectNode copiedConfig = insertedNodes().get(0).getNodeConfig();
         assertEquals("kb-uuid", copiedConfig.get("knowledge_base_uuid").asText());
         assertEquals("shared kb", copiedConfig.get("knowledge_base_name").asText());
-        assertTrue(result.clearedSensitiveValues().isEmpty());
+        assertTrue(result.clearedInaccessibleValues().isEmpty());
     }
 
     @Test
-    void listingWithoutSensitiveValuesKeepsTheKnowledgeBase() {
+    void listingWithoutInaccessibleValuesKeepsTheKnowledgeBase() {
         when(nodeMapper.selectList(any())).thenReturn(List.of(
                 node("kb", KNOWLEDGE_COMPONENT_ID, knowledgeBaseConfig("kb-uuid", "alice's kb"))));
 
@@ -240,6 +270,54 @@ class WorkflowNodeServiceSensitiveValueTest {
     }
 
     @Test
+    void listingWithInaccessibleValuesSkipsNodesOfADisabledComponent() {
+        when(componentService.getAllEnable()).thenReturn(List.of(component(LLM_COMPONENT_ID, "Answer")));
+        String cipher = AesUtil.encrypt("secret");
+        when(nodeMapper.selectList(any())).thenReturn(List.of(node("mail", MAIL_COMPONENT_ID, mailConfig(cipher))));
+
+        List<WfNodeDto> nodes = service.listDtoByWfId(WORKFLOW_ID);
+
+        assertEquals(cipher, nodes.get(0).getNodeConfig().get("sender").get("password").asText());
+    }
+
+    @Test
+    void listingWithInaccessibleValuesSkipsNodesOfAMissingComponent() {
+        when(componentService.getAllEnable()).thenReturn(List.of());
+        when(componentService.getById(99L)).thenReturn(null);
+        when(nodeMapper.selectList(any())).thenReturn(List.of(node("orphan", 99L, "{\"anything\":\"secret\"}")));
+
+        List<WfNodeDto> nodes = service.listDtoByWfId(WORKFLOW_ID);
+
+        assertEquals("secret", nodes.get(0).getNodeConfig().get("anything").asText());
+    }
+
+    @Test
+    void savingANodeOfADisabledComponentSkipsEncryption() {
+        when(componentService.getAllEnable()).thenReturn(List.of(component(LLM_COMPONENT_ID, "Answer")));
+
+        service.createOrUpdateNodes(WORKFLOW_ID, List.of(dto("mail", MAIL_COMPONENT_ID, mailConfig("secret"))));
+
+        assertEquals("secret", savedNodes().get(0).getNodeConfig().get("sender").get("password").asText());
+    }
+
+    @Test
+    void savingANodeOfAMissingComponentSkipsEncryption() {
+        when(componentService.getAllEnable()).thenReturn(List.of());
+        when(componentService.getById(99L)).thenReturn(null);
+
+        service.createOrUpdateNodes(WORKFLOW_ID, List.of(dto("orphan", 99L, "{\"anything\":\"secret\"}")));
+
+        assertEquals("secret", savedNodes().get(0).getNodeConfig().get("anything").asText());
+    }
+
+    @Test
+    void savingANodeOfAnEnabledComponentEncryptsTheMailPassword() {
+        service.createOrUpdateNodes(WORKFLOW_ID, List.of(dto("mail", MAIL_COMPONENT_ID, mailConfig("secret"))));
+
+        assertEquals("secret", AesUtil.decrypt(savedNodes().get(0).getNodeConfig().get("sender").get("password").asText()));
+    }
+
+    @Test
     void nodeOfAMissingComponentGetsAnEmptyConfig() {
         when(componentService.getAllEnable()).thenReturn(List.of());
         when(componentService.getById(99L)).thenReturn(null);
@@ -253,6 +331,12 @@ class WorkflowNodeServiceSensitiveValueTest {
     private List<WorkflowNode> insertedNodes() {
         ArgumentCaptor<WorkflowNode> captor = ArgumentCaptor.forClass(WorkflowNode.class);
         verify(nodeMapper, atLeast(0)).insert(captor.capture());
+        return captor.getAllValues();
+    }
+
+    private List<WorkflowNode> savedNodes() {
+        ArgumentCaptor<WorkflowNode> captor = ArgumentCaptor.forClass(WorkflowNode.class);
+        verify(nodeMapper, atLeast(0)).insertOrUpdate(captor.capture());
         return captor.getAllValues();
     }
 
@@ -273,6 +357,16 @@ class WorkflowNodeServiceSensitiveValueTest {
         node.setUuid(uuid);
         node.setWorkflowComponentId(componentId);
         node.setInputConfig(new WfNodeInputConfig());
+        node.setNodeConfig((ObjectNode) JsonUtil.toJsonNode(nodeConfig));
+        return node;
+    }
+
+    private static WfNodeDto dto(String uuid, long componentId, String nodeConfig) {
+        WfNodeDto node = new WfNodeDto();
+        node.setUuid(uuid);
+        node.setWorkflowId(WORKFLOW_ID);
+        node.setWorkflowComponentId(componentId);
+        node.setInputConfig((ObjectNode) JsonUtil.toJsonNode("{\"user_inputs\":[],\"ref_inputs\":[]}"));
         node.setNodeConfig((ObjectNode) JsonUtil.toJsonNode(nodeConfig));
         return node;
     }

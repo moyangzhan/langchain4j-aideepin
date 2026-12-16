@@ -465,7 +465,8 @@ public class WorkflowEngine {
     private Map<String, Object> runNode(WorkflowNode wfNode, WfNodeState nodeState) {
         Map<String, Object> resultMap = new HashMap<>();
         try {
-            WorkflowComponent wfComponent = components.stream().filter(item -> item.getId().equals(wfNode.getWorkflowComponentId())).findFirst().orElseThrow();
+            WorkflowComponent wfComponent = components.stream().filter(item -> item.getId().equals(wfNode.getWorkflowComponentId())).findFirst()
+                    .orElseThrow(() -> new BaseException(ErrorEnum.A_WF_COMPONENT_DISABLED));
             AbstractWfNode abstractWfNode = WfNodeFactory.create(wfComponent, wfNode, wfState, nodeState);
             WfRuntimeNodeDto runtimeNodeDto = workflowRuntimeNodeService.createByState(user, wfNode.getId(), wfRuntimeResp.getId(), nodeState);
             wfState.getRuntimeNodes().add(runtimeNodeDto);
@@ -980,7 +981,8 @@ public class WorkflowEngine {
         stateGraph.addNode(stateGraphNodeUuid, node_async((state) -> runNode(wfNode, state)));
         stateGraphList.add(stateGraph);
 
-        WorkflowComponent wfComponent = components.stream().filter(item -> item.getId().equals(wfNode.getWorkflowComponentId())).findFirst().orElseThrow();
+        WorkflowComponent wfComponent = components.stream().filter(item -> item.getId().equals(wfNode.getWorkflowComponentId())).findFirst()
+                .orElseThrow(() -> new BaseException(ErrorEnum.A_WF_COMPONENT_DISABLED));
         if (HUMAN_FEEDBACK.getName().equals(wfComponent.getName())) {
             this.wfState.addInterruptNode(stateGraphNodeUuid);
         }

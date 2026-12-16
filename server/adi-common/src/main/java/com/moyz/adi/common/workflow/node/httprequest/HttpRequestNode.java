@@ -38,6 +38,8 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import static com.moyz.adi.common.cosntant.AdiConstant.FORM_DATA_BOUNDARY_PRE;
 import static com.moyz.adi.common.cosntant.AdiConstant.WorkflowConstant.DEFAULT_ERROR_OUTPUT_PARAM_NAME;
@@ -53,12 +55,17 @@ public class HttpRequestNode extends AbstractWfNode {
     }
 
     /**
-     * 把每个请求头的值置空，名字保留。
-     * <p>
-     * Sets every header value to an empty string and keeps the names.
-     * </p>
+     * Header names whose values carry no credentials and may survive a copy or a stripped listing;
+     * matched case-insensitively against the configured header name.
+     */
+    private static final Set<String> NON_SENSITIVE_HEADERS = Set.of(
+            "accept", "accept-encoding", "accept-language", "cache-control", "connection",
+            "content-type", "referer", "user-agent");
+
+    /**
+     * Clears every header value not whitelisted in {@link #NON_SENSITIVE_HEADERS}; names are kept.
      *
-     * @return 清掉过至少一个非空的值时 true / true when at least one non-empty value was cleared
+     * @return true when at least one non-empty value was cleared
      */
     public static boolean clearSensitiveValues(ObjectNode nodeConfig) {
         if (!(nodeConfig.get("headers") instanceof ArrayNode headers)) {
@@ -66,14 +73,21 @@ public class HttpRequestNode extends AbstractWfNode {
         }
         boolean cleared = false;
         for (JsonNode header : headers) {
-            if (header instanceof ObjectNode headerObject
-                    && headerObject.hasNonNull("value")
-                    && !headerObject.get("value").asText().isEmpty()) {
-                headerObject.put("value", "");
-                cleared = true;
+            if (!(header instanceof ObjectNode headerObject)
+                    || !headerObject.hasNonNull("value")
+                    || headerObject.get("value").asText().isEmpty()
+                    || NON_SENSITIVE_HEADERS.contains(headerName(headerObject))) {
+                continue;
             }
+            headerObject.put("value", "");
+            cleared = true;
         }
         return cleared;
+    }
+
+    private static String headerName(ObjectNode headerObject) {
+        JsonNode name = headerObject.get("name");
+        return null == name ? "" : name.asText().trim().toLowerCase(Locale.ROOT);
     }
 
     /**
