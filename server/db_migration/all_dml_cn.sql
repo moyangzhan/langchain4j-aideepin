@@ -511,3 +511,21 @@ values (replace(gen_random_uuid()::text, '-', ''), 'Keenable Search', 'streamabl
 - **search_web_pages**：搜索网页上的最新内容，可按站点和发布日期筛选。
 - **fetch_page_content**：将指定网址读取为简洁的 Markdown 内容。',
         true);
+
+-- Health Vietnam，远程 Streamable HTTP 临床与营养知识 MCP 服务，无需帐户或 API 密钥
+insert into adi_mcp (uuid, title, transport_type, sse_url, sse_timeout, install_type, website, remark, is_enable)
+values (replace(gen_random_uuid()::text, '-', ''), 'Health Vietnam', 'streamable_http',
+        'https://healthvietnam.com/mcp', 30, 'remote', 'https://github.com/healthvietnam/healthvietnam.com',
+        '# Health Vietnam MCP
+
+面向 21 个专科与 15 种语言的只读临床与营养知识 MCP 服务，无需帐户或 API 密钥，不采集个人健康信息（仅供健康科普与信息参考，不构成医疗诊断；CC BY 4.0）。
+
+## 工具
+
+- **search_medical_guides**：跨 21 个医学与营养专科检索循证健康指南。
+- **get_medical_knowledge_graph**：查询临床概念实体与跨专科知识图谱关联。
+- **list_health_topics**：浏览健康专题与临床计算器分类目录。
+- **recommend_clinical_tools**：根据问题推荐匹配的临床计算器与筛查工具。
+- **calculate_health_metric**：执行 37 项确定性临床与营养计算（含 WHO 亚太标准 BMI/TDEE、CKD-EPI 2021 eGFR、ADAG HbA1c 等）。
+- **get_clinical_methodology**：查看公式来源、临床指南依据与非诊断边界说明。',
+        true);
