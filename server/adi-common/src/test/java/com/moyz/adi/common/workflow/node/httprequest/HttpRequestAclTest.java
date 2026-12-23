@@ -156,7 +156,7 @@ class HttpRequestAclTest {
 
         assertEquals(ErrorEnum.A_WF_COMPONENT_CONFIG_INVALID.getCode(), error.getCode());
         assertTrue(error.getMessage().startsWith(ErrorEnum.A_WF_COMPONENT_CONFIG_INVALID.getCode()
-                + ":invalid config: "), error.getMessage());
+                + ": invalid config: "), error.getMessage());
     }
 
     @Test

@@ -156,7 +156,7 @@ class WorkflowEngineErrorTest {
         assertEquals("target http://127.0.0.1:1 rejected: non-public 127.0.0.1",
                 WorkflowEngine.errorMessage(wrapper));
         assertEquals("process error:" + ErrorEnum.A_WF_HTTP_TARGET_BLOCKED.getCode()
-                        + ":target http://127.0.0.1:1 rejected: non-public 127.0.0.1",
+                        + ": target http://127.0.0.1:1 rejected: non-public 127.0.0.1",
                 node.getState().getProcessStatusRemark());
     }
 
@@ -170,7 +170,7 @@ class WorkflowEngineErrorTest {
         assertEquals(ErrorEnum.A_WF_HTTP_TARGET_BLOCKED.getCode(), reported.getCode());
         assertEquals("node [调用内网接口]: target http://127.0.0.1:1 rejected: non-public 127.0.0.1",
                 WorkflowEngine.errorMessage(reported));
-        assertEquals("A0100:node [回答]: model not found",
+        assertEquals("A0100: node [回答]: model not found",
                 WorkflowEngine.withNodeTitle("回答", new BaseException("A0100", "model not found")).getMessage());
     }
 
@@ -290,7 +290,7 @@ class WorkflowEngineErrorTest {
                 .contains("data: target http://127.0.0.1:1 rejected: non-public 127.0.0.1"));
         assertEquals(ErrorEnum.A_WF_HTTP_TARGET_BLOCKED.getCode(), reported.getCode());
         assertEquals(ErrorEnum.A_WF_HTTP_TARGET_BLOCKED.getCode()
-                        + ":node [调用内网接口]: target http://127.0.0.1:1 rejected: non-public 127.0.0.1",
+                        + ": node [调用内网接口]: target http://127.0.0.1:1 rejected: non-public 127.0.0.1",
                 reported.getMessage());
     }
 

@@ -3,6 +3,7 @@ package com.moyz.adi.common.service;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.moyz.adi.common.base.ThreadContext;
+import com.moyz.adi.common.credential.CredentialCipher;
 import com.moyz.adi.common.dto.workflow.WfNodeDto;
 import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.entity.User;
@@ -140,7 +141,7 @@ class WorkflowNodeServiceValueClearingTest {
 
     @Test
     void listingWithInaccessibleValuesDecryptsTheMailPassword() {
-        when(nodeMapper.selectList(any())).thenReturn(List.of(node("mail", MAIL_COMPONENT_ID, mailConfig(AesUtil.encrypt("secret")))));
+        when(nodeMapper.selectList(any())).thenReturn(List.of(node("mail", MAIL_COMPONENT_ID, mailConfig(CredentialCipher.encryptIfNeeded("secret")))));
 
         List<WfNodeDto> nodes = service.listDtoByWfId(WORKFLOW_ID);
 
@@ -149,11 +150,11 @@ class WorkflowNodeServiceValueClearingTest {
 
     @Test
     void listingKeepsAnUndecryptablePasswordAsItIs() {
-        when(nodeMapper.selectList(any())).thenReturn(List.of(node("mail", MAIL_COMPONENT_ID, mailConfig("secret"))));
+        when(nodeMapper.selectList(any())).thenReturn(List.of(node("mail", MAIL_COMPONENT_ID, mailConfig(CredentialCipher.PREFIX + "not-a-valid-cipher"))));
 
         List<WfNodeDto> nodes = service.listDtoByWfId(WORKFLOW_ID);
 
-        assertEquals("secret", nodes.get(0).getNodeConfig().get("sender").get("password").asText());
+        assertEquals(CredentialCipher.PREFIX + "not-a-valid-cipher", nodes.get(0).getNodeConfig().get("sender").get("password").asText());
     }
 
     @Test
@@ -314,7 +315,7 @@ class WorkflowNodeServiceValueClearingTest {
     void savingANodeOfAnEnabledComponentEncryptsTheMailPassword() {
         service.createOrUpdateNodes(WORKFLOW_ID, List.of(dto("mail", MAIL_COMPONENT_ID, mailConfig("secret"))));
 
-        assertEquals("secret", AesUtil.decrypt(savedNodes().get(0).getNodeConfig().get("sender").get("password").asText()));
+        assertEquals("secret", CredentialCipher.decrypt(savedNodes().get(0).getNodeConfig().get("sender").get("password").asText()));
     }
 
     @Test

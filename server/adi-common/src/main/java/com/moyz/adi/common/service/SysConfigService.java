@@ -4,11 +4,14 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.moyz.adi.common.cosntant.AdiConstant;
+import com.moyz.adi.common.credential.CredentialCipher;
+import com.moyz.adi.common.credential.CredentialChangeMonitor;
 import com.moyz.adi.common.dto.SysConfigDto;
 import com.moyz.adi.common.dto.SysConfigEditDto;
 import com.moyz.adi.common.dto.SysConfigSearchReq;
 import com.moyz.adi.common.entity.SysConfig;
 import com.moyz.adi.common.enums.ErrorEnum;
+import com.moyz.adi.common.enums.SysLogScene;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.file.AliyunOssFileHelper;
 import com.moyz.adi.common.mapper.SysConfigMapper;
@@ -24,18 +27,28 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @Service
 public class SysConfigService extends ServiceImpl<SysConfigMapper, SysConfig> {
 
+    /**
+     * adi_sys_config rows whose value is a credential and is stored encrypted.
+     */
+    public static final Set<String> ENCRYPTED_CONFIG_KEYS = Set.of(
+            AdiConstant.SysConfigKey.STORAGE_LOCATION_ALI_OSS,
+            AdiConstant.SysConfigKey.GOOGLE_SETTING);
+
     @Resource
     private AliyunOssFileHelper aliyunOssFileHelper;
+    @Resource
+    private SysLogService sysLogService;
 
     public void loadAndCache() {
         List<SysConfig> configsFromDB = this.lambdaQuery().eq(SysConfig::getIsDeleted, false).list();
         if (LocalCache.CONFIGS.isEmpty()) {
-            configsFromDB.forEach(item -> LocalCache.CONFIGS.put(item.getName(), item.getValue()));
+            configsFromDB.forEach(item -> LocalCache.CONFIGS.put(item.getName(), decryptValue(item.getName(), item.getValue())));
         } else {
             //remove deleted config
             List<String> deletedKeys = new ArrayList<>();
@@ -52,7 +65,7 @@ public class SysConfigService extends ServiceImpl<SysConfigMapper, SysConfig> {
             //add or update config
             for (SysConfig item : configsFromDB) {
                 String key = item.getName();
-                LocalCache.CONFIGS.put(key, item.getValue());
+                LocalCache.CONFIGS.put(key, decryptValue(key, item.getValue()));
             }
         }
         LocalCache.TEXT_RATE_LIMIT_CONFIG = JsonUtil.fromJson(LocalCache.CONFIGS.get(AdiConstant.SysConfigKey.REQUEST_TEXT_RATE_LIMIT), RequestRateLimit.class);
@@ -71,10 +84,22 @@ public class SysConfigService extends ServiceImpl<SysConfigMapper, SysConfig> {
         if (null == existOne) {
             throw new BaseException(ErrorEnum.A_DATA_NOT_FOUND);
         }
+        if (decryptFails(existOne.getName(), existOne.getValue())
+                && StringUtils.isBlank(sysConfigDto.getValue())) {
+            throw new BaseException(ErrorEnum.A_CREDENTIAL_DECRYPT_FAILED_REFILL);
+        }
         SysConfig updateOne = new SysConfig();
         updateOne.setId(existOne.getId());
-        updateOne.setValue(sysConfigDto.getValue());
+        updateOne.setValue(encryptValue(sysConfigDto.getName(), sysConfigDto.getValue()));
+        long start = System.currentTimeMillis();
         int ret = baseMapper.updateById(updateOne);
+        long duration = System.currentTimeMillis() - start;
+
+        if (ret > 0) {
+            SysLogScene scene = SysLogScene.getBySysConfigKey(sysConfigDto.getName());
+            String remark = SysLogScene.DEFAULT_SCENE == scene ? "config: " + sysConfigDto.getName() : null;
+            sysLogService.recordForCurrentUser(scene, existOne.getValue(), updateOne.getValue(), remark, (int) duration);
+        }
 
         loadAndCache();
 
@@ -117,7 +142,7 @@ public class SysConfigService extends ServiceImpl<SysConfigMapper, SysConfig> {
                 .eq(SysConfig::getIsDeleted, false)
                 .last("limit 1")
                 .oneOpt()
-                .map(SysConfig::getValue)
+                .map(item -> decryptValue(key, item.getValue()))
                 .orElse(null);
     }
 
@@ -141,7 +166,72 @@ public class SysConfigService extends ServiceImpl<SysConfigMapper, SysConfig> {
         wrapper.eq(SysConfig::getIsDeleted, false);
         Page<SysConfig> page = baseMapper.selectPage(new Page<>(currentPage, pageSize), wrapper);
         Page<SysConfigDto> result = new Page<>();
-        return MPPageUtil.convertToPage(page, result, SysConfigDto.class);
+        Page<SysConfigDto> converted = MPPageUtil.convertToPage(page, result, SysConfigDto.class);
+        converted.getRecords().forEach(item -> {
+            if (decryptFails(item.getName(), item.getValue())) {
+                item.setCredentialDecryptFailed(true);
+            }
+            item.setValue(decryptValue(item.getName(), item.getValue()));
+        });
+        return converted;
+    }
+
+    private static String decryptValue(String name, String value) {
+        if (!ENCRYPTED_CONFIG_KEYS.contains(name)) {
+            return value;
+        }
+        try {
+            return CredentialCipher.decryptIfPrefixed(value);
+        } catch (Exception e) {
+            log.error("Sys config {} failed to decrypt, set blank until it is refilled or re-encrypted, "
+                    + "the AES key may have been changed", name, e);
+            CredentialChangeMonitor.notifyDecryptFailure();
+            return "";
+        }
+    }
+
+    /**
+     * Whether the stored value of an encrypted config row fails to decrypt.
+     * A value that is blank or unprefixed is plaintext by definition,
+     * so it never counts as invalid.
+     */
+    private static boolean decryptFails(String name, String value) {
+        if (!ENCRYPTED_CONFIG_KEYS.contains(name)
+                || StringUtils.isBlank(value)
+                || !value.startsWith(CredentialCipher.PREFIX)) {
+            return false;
+        }
+        try {
+            CredentialCipher.decryptIfPrefixed(value);
+            return false;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /**
+     * Names of the encrypted config rows whose stored value fails to decrypt.
+     * A row that is blank or missing is unconfigured, not invalid.
+     */
+    public List<String> listInvalidEncryptedKeys() {
+        List<String> invalid = new ArrayList<>();
+        for (String name : ENCRYPTED_CONFIG_KEYS) {
+            String raw = this.lambdaQuery()
+                    .eq(SysConfig::getName, name)
+                    .eq(SysConfig::getIsDeleted, false)
+                    .last("limit 1")
+                    .oneOpt()
+                    .map(SysConfig::getValue)
+                    .orElse(null);
+            if (decryptFails(name, raw)) {
+                invalid.add(name);
+            }
+        }
+        return invalid;
+    }
+
+    private static String encryptValue(String name, String value) {
+        return ENCRYPTED_CONFIG_KEYS.contains(name) ? CredentialCipher.encryptIfNeeded(value) : value;
     }
 
 }

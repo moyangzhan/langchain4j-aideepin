@@ -102,7 +102,7 @@ class HttpRequestNodeTest {
         BaseException error = blocked("{}", "http://" + host + ":" + port + OK);
 
         assertEquals(ErrorEnum.A_WF_HTTP_TARGET_BLOCKED.getCode(), error.getCode());
-        assertTrue(error.getMessage().startsWith(ErrorEnum.A_WF_HTTP_TARGET_BLOCKED.getCode() + ":target http://" + host
+        assertTrue(error.getMessage().startsWith(ErrorEnum.A_WF_HTTP_TARGET_BLOCKED.getCode() + ": target http://" + host
                 + ":" + port + " rejected: non-public "), error.getMessage());
         assertTrue(requests.isEmpty(), requests.toString());
     }
@@ -323,7 +323,7 @@ class HttpRequestNodeTest {
     }
 
     private static String blockedMessage(String target, String reason) {
-        return ErrorEnum.A_WF_HTTP_TARGET_BLOCKED.getCode() + ":target " + target + " rejected: " + reason;
+        return ErrorEnum.A_WF_HTTP_TARGET_BLOCKED.getCode() + ": target " + target + " rejected: " + reason;
     }
 
     private String url(String path) {
