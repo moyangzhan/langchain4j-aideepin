@@ -1,6 +1,7 @@
 package com.moyz.adi.common.file;
 
 import com.moyz.adi.common.entity.AdiFile;
+import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.vo.SaveRemoteImageResult;
 import dev.langchain4j.data.document.Document;
@@ -28,13 +29,24 @@ public class AliyunOssFileOperator implements IFileOperator {
 
     private static AliyunOssFileHelper aliyunOssFileHelper;
 
+    /**
+     * Prompts when OSS storage is in use but OSS is unavailable (not configured or misconfigured).
+     */
+    private static void checkConfigured() {
+        if (!aliyunOssFileHelper.isAvailable()) {
+            throw new BaseException(ErrorEnum.C_OSS_UNAVAILABLE);
+        }
+    }
+
     @Override
     public boolean checkIfExist(AdiFile adiFile) {
+        checkConfigured();
         return aliyunOssFileHelper.doesObjectExist(getObjectName(adiFile));
     }
 
     @Override
     public Pair<String, String> save(MultipartFile file, boolean image, String fileName) {
+        checkConfigured();
         String objectName;
         String ext;
         if (fileName.contains(".")) {
@@ -53,6 +65,7 @@ public class AliyunOssFileOperator implements IFileOperator {
 
     @Override
     public Pair<String, String> save(byte[] file, boolean image, String name) {
+        checkConfigured();
         String ext = LocalFileUtil.getFileExtension(name);
         aliyunOssFileHelper.saveObj(file, name);
         return new ImmutablePair<>(aliyunOssFileHelper.getUrl(name), ext);
@@ -60,6 +73,7 @@ public class AliyunOssFileOperator implements IFileOperator {
 
     @Override
     public SaveRemoteImageResult saveImageFromUrl(String imageUrl, String fileName) {
+        checkConfigured();
         String filePath = LocalFileUtil.saveFromUrl(imageUrl, fileName, "png");
         byte[] bytes = LocalFileUtil.readBytes(filePath);
         String ext = LocalFileUtil.getFileExtension(filePath);
@@ -80,6 +94,7 @@ public class AliyunOssFileOperator implements IFileOperator {
 
     @Override
     public void delete(AdiFile adiFile) {
+        checkConfigured();
         if (StringUtils.isBlank(adiFile.getPath())) {
             return;
         }
@@ -88,11 +103,13 @@ public class AliyunOssFileOperator implements IFileOperator {
 
     @Override
     public String getFileUrl(AdiFile adiFile) {
+        checkConfigured();
         return aliyunOssFileHelper.getUrl(getObjectName(adiFile));
     }
 
     @Override
     public Document loadDocument(AdiFile adiFile) {
+        checkConfigured();
         Document result = null;
         String path = adiFile.getPath();
         String ext = adiFile.getExt();

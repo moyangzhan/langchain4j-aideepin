@@ -14,6 +14,7 @@ import com.moyz.adi.common.vo.AliOssConfig;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
@@ -35,7 +36,12 @@ public class AliyunOssFileHelper {
         String aliStorageConfigKey = AdiConstant.SysConfigKey.STORAGE_LOCATION_ALI_OSS;
         String newConfigStr = LocalCache.CONFIGS.get(aliStorageConfigKey);
         if (StringUtils.isBlank(newConfigStr)) {
-            throw new BaseException(ErrorEnum.C_ALI_OSS_CONFIG_ERROR, "Aliyun OSS config error: no config row found in adi_sys_config for key " + aliStorageConfigKey);
+            if (null == client) {
+                logOssUnavailable("Aliyun OSS config is missing or blank, skip initializing OSSClient");
+            } else {
+                log.warn("Aliyun OSS config is missing or blank, keeping the previously initialized client");
+            }
+            return;
         }
         //配置没有变化，无需重新加载
         // Config unchanged, no need to reload
@@ -50,12 +56,10 @@ public class AliyunOssFileHelper {
         }
         if (null != client) {
             client.shutdown();
+            client = null;
         }
         if (StringUtils.isAnyBlank(newConfigObj.getEndpoint(), newConfigObj.getAccessKeyId(), newConfigObj.getAccessKeySecret(), newConfigObj.getBucketName())) {
-            log.warn("Aliyun OSS config is incomplete, skip initializing OSSClient");
-            if (STORAGE_LOCATION_VALUE_ALI_OSS == Integer.parseInt(LocalCache.CONFIGS.get(AdiConstant.SysConfigKey.STORAGE_LOCATION))) {
-                log.error("^^^ Aliyun OSS is unavailable, please switch storage location to local ^^^");
-            }
+            logOssUnavailable("Aliyun OSS config is incomplete, skip initializing OSSClient");
             return;
         }
         configStr = newConfigStr;
@@ -63,28 +67,66 @@ public class AliyunOssFileHelper {
         client = new OSSClientBuilder().build(configObj.getEndpoint(), configObj.getAccessKeyId(), configObj.getAccessKeySecret());
     }
 
+    /**
+     * Logs a startup message for a skipped OSS client: an ERROR asking the administrator to fix
+     * the config or switch storage back to local when OSS is the active storage location,
+     * otherwise a benign INFO.
+     */
+    private void logOssUnavailable(String message) {
+        if (STORAGE_LOCATION_VALUE_ALI_OSS == NumberUtils.toInt(LocalCache.CONFIGS.get(AdiConstant.SysConfigKey.STORAGE_LOCATION))) {
+            log.error("{}; Aliyun OSS is the active storage location and is unavailable, fix the OSS config or switch storage location to local", message);
+        } else {
+            log.info(message);
+        }
+    }
+
     public void reload() {
         init();
     }
 
+    /**
+     * Whether the OSS client is initialized from a complete config.
+     */
+    public boolean isAvailable() {
+        return null != client && null != configObj;
+    }
+
     public void saveObj(byte[] bytes, String name) {
+        checkClientAvailable();
         InputStream is = new ByteArrayInputStream(bytes);
-        PutObjectResult putObjectResult = client.putObject(configObj.getBucketName(), name, is);
-        if (null != putObjectResult) {
-            log.info("Ali oss put object:{}", putObjectResult.getETag());
+        try {
+            PutObjectResult putObjectResult = client.putObject(configObj.getBucketName(), name, is);
+            if (null != putObjectResult) {
+                log.info("Ali oss put object:{}", putObjectResult.getETag());
+            }
+        } catch (RuntimeException e) {
+            log.error("Aliyun OSS put object failed, name:{}", name, e);
+            throw new BaseException(ErrorEnum.C_OSS_UNAVAILABLE);
         }
     }
 
     public void deleteObjs(List<String> objectNames) {
-        DeleteObjectsResult deleteObjectsResult = client.deleteObjects(new DeleteObjectsRequest(configObj.getBucketName()).withKeys(objectNames));
-        List<String> deletedObjects = deleteObjectsResult.getDeletedObjects();
-        for (String object : deletedObjects) {
-            log.warn("Object {} deleted", object);
+        checkClientAvailable();
+        try {
+            DeleteObjectsResult deleteObjectsResult = client.deleteObjects(new DeleteObjectsRequest(configObj.getBucketName()).withKeys(objectNames));
+            List<String> deletedObjects = deleteObjectsResult.getDeletedObjects();
+            for (String object : deletedObjects) {
+                log.warn("Object {} deleted", object);
+            }
+        } catch (RuntimeException e) {
+            log.error("Aliyun OSS delete objects failed", e);
+            throw new BaseException(ErrorEnum.C_OSS_UNAVAILABLE);
         }
     }
 
     public boolean doesObjectExist(String objectName) {
-        return client.doesObjectExist(configObj.getBucketName(), objectName);
+        checkClientAvailable();
+        try {
+            return client.doesObjectExist(configObj.getBucketName(), objectName);
+        } catch (RuntimeException e) {
+            log.error("Aliyun OSS object existence check failed, name:{}", objectName, e);
+            throw new BaseException(ErrorEnum.C_OSS_UNAVAILABLE);
+        }
     }
 
     /**
@@ -94,6 +136,13 @@ public class AliyunOssFileHelper {
      * @return 完整访问路径 | Full access URL
      */
     public String getUrl(String objectName) {
+        checkClientAvailable();
         return "https://" + configObj.getBucketName() + "." + configObj.getEndpoint() + "/" + objectName;
+    }
+
+    private void checkClientAvailable() {
+        if (null == client || null == configObj) {
+            throw new BaseException(ErrorEnum.C_OSS_UNAVAILABLE);
+        }
     }
 }
