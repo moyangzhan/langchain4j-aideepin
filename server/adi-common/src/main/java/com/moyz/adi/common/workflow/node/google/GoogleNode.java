@@ -2,13 +2,16 @@ package com.moyz.adi.common.workflow.node.google;
 
 import tools.jackson.databind.node.ObjectNode;
 import com.moyz.adi.common.cosntant.AdiConstant;
+import com.moyz.adi.common.dto.workflow.WfNodeWarning;
 import com.moyz.adi.common.dto.SearchReturn;
 import com.moyz.adi.common.dto.SearchReturnWebPage;
 import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.entity.WorkflowNode;
 import com.moyz.adi.common.exception.BaseException;
+import com.moyz.adi.common.interfaces.AbstractSearchEngineService;
 import com.moyz.adi.common.searchengine.SearchEngineServiceContext;
 import com.moyz.adi.common.util.JsonUtil;
+import com.moyz.adi.common.util.SpringUtil;
 import com.moyz.adi.common.workflow.NodeProcessResult;
 import com.moyz.adi.common.workflow.WfNodeState;
 import com.moyz.adi.common.workflow.WfState;
@@ -36,6 +39,29 @@ public class GoogleNode extends AbstractWfNode {
         state.setMetrics(new SearchMetrics());
     }
 
+    /**
+     * Static check run when a workflow is saved:
+     * warns when Google search is not configured, so the node would fail at run time.
+     * Never blocks the save.
+     *
+     * @return the warning when Google search is not enabled, otherwise null
+     */
+    public static WfNodeWarning checkOnSave() {
+        if (isSearchAvailable()) {
+            return null;
+        }
+        WfNodeWarning warning = new WfNodeWarning();
+        warning.setTarget("Google");
+        warning.setReason(SpringUtil.getMessage(A_SEARCH_UNAVAILABLE.getInfo()));
+        return warning;
+    }
+
+    private static boolean isSearchAvailable() {
+        AbstractSearchEngineService<?> service =
+                SearchEngineServiceContext.getService(AdiConstant.SearchEngineName.GOOGLE);
+        return null != service && service.isEnabled();
+    }
+
     @Override
     protected NodeProcessResult onProcess() {
         ObjectNode objectConfig = node.getNodeConfig();
@@ -59,6 +85,9 @@ public class GoogleNode extends AbstractWfNode {
             throw new BaseException(A_SEARCH_QUERY_IS_EMPTY);
         }
         log.info("GoogleNode query:{}", query);
+        if (!isSearchAvailable()) {
+            throw new BaseException(A_SEARCH_UNAVAILABLE);
+        }
         SearchReturn searchResult = SearchEngineServiceContext.getService(AdiConstant.SearchEngineName.GOOGLE).search(query, nodeConfigObj.getCountry(), nodeConfigObj.getLanguage(), nodeConfigObj.getTopN());
         if (StringUtils.isNotBlank(searchResult.getErrorMessage())) {
             log.error("Google search error:{}", searchResult.getErrorMessage());

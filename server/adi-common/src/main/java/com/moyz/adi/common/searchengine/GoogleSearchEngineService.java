@@ -27,6 +27,10 @@ public class GoogleSearchEngineService extends AbstractSearchEngineService<Googl
 
     @Override
     protected void initSearchEngine() {
+        if (null == setting) {
+            log.warn("Google search setting is missing or failed to decrypt, the search engine stays disabled");
+            return;
+        }
         AdiGoogleCustomWebSearchEngine.AdiGoogleCustomWebSearchEngineBuilder builder = AdiGoogleCustomWebSearchEngine.builder()
                 .apiKey(setting.getKey())
                 .csi(setting.getCx())
@@ -42,7 +46,7 @@ public class GoogleSearchEngineService extends AbstractSearchEngineService<Googl
 
     @Override
     public boolean isEnabled() {
-        return StringUtils.isNoneBlank(setting.getKey(), setting.getCx());
+        return null != setting && StringUtils.isNoneBlank(setting.getKey(), setting.getCx());
     }
 
     @Override

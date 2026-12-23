@@ -5,8 +5,12 @@ import com.moyz.adi.common.dto.workflow.WfNodeWarning;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.enums.ErrorEnum;
+import com.moyz.adi.common.interfaces.AbstractSearchEngineService;
+import com.moyz.adi.common.searchengine.SearchEngineServiceContext;
+import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.service.KnowledgeBaseService;
+import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.util.JsonUtil;
 import com.moyz.adi.common.util.SpringUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +43,8 @@ class WfNodeWarningsTest {
 
     private static final long ANSWER_COMPONENT_ID = 4L;
 
+    private static final long GOOGLE_COMPONENT_ID = 13L;
+
     private GenericApplicationContext context;
 
     private KnowledgeBaseService knowledgeBaseService;
@@ -53,6 +59,7 @@ class WfNodeWarningsTest {
             messages.addMessage("A_WF_HTTP_DENIAL_HOST", locale, "host denied");
             messages.addMessage("A_WF_HTTP_DENIAL_PORT", locale, "port {0}");
             messages.addMessage("A_WF_KB_NOT_READABLE", locale, "not readable");
+            messages.addMessage("A_SEARCH_UNAVAILABLE", locale, "search unavailable");
         }
         context = new GenericApplicationContext();
         knowledgeBaseService = mock(KnowledgeBaseService.class);
@@ -66,6 +73,7 @@ class WfNodeWarningsTest {
     void cleanup() {
         context.close();
         ReflectionTestUtils.setField(SpringUtil.class, "applicationContext", null);
+        SearchEngineServiceContext.NAME_TO_SEARCHER.remove(AdiConstant.SearchEngineName.GOOGLE);
     }
 
     @Test
@@ -155,6 +163,40 @@ class WfNodeWarningsTest {
 
         assertTrue(WfNodeWarnings.checkAllOnSave(
                 List.of(node), List.of(component(kbComponentId, "KnowledgeRetrieval", null)), user).isEmpty());
+    }
+
+    @Test
+    void googleNodesWarnWhenSearchIsNotConfigured() {
+        long googleComponentId = GOOGLE_COMPONENT_ID;
+        WfNodeDto node = new WfNodeDto();
+        node.setUuid("node-google");
+        node.setTitle("Google搜索");
+        node.setWorkflowComponentId(googleComponentId);
+        node.setNodeConfig(json("{}"));
+        AbstractSearchEngineService<?> google = mock(AbstractSearchEngineService.class);
+        when(google.isEnabled()).thenReturn(false);
+        SearchEngineServiceContext.NAME_TO_SEARCHER.put(AdiConstant.SearchEngineName.GOOGLE, google);
+
+        List<WfNodeWarning> warnings = WfNodeWarnings.checkAllOnSave(
+                List.of(node), List.of(component(googleComponentId, "Google", null)), user);
+
+        assertEquals(List.of(warning("node-google", "Google搜索", "Google", "search unavailable")), warnings);
+    }
+
+    @Test
+    void googleNodesYieldNoWarningWhenSearchIsConfigured() {
+        long googleComponentId = GOOGLE_COMPONENT_ID;
+        WfNodeDto node = new WfNodeDto();
+        node.setUuid("node-google");
+        node.setTitle("Google搜索");
+        node.setWorkflowComponentId(googleComponentId);
+        node.setNodeConfig(json("{}"));
+        AbstractSearchEngineService<?> google = mock(AbstractSearchEngineService.class);
+        when(google.isEnabled()).thenReturn(true);
+        SearchEngineServiceContext.NAME_TO_SEARCHER.put(AdiConstant.SearchEngineName.GOOGLE, google);
+
+        assertTrue(WfNodeWarnings.checkAllOnSave(
+                List.of(node), List.of(component(googleComponentId, "Google", null)), user).isEmpty());
     }
 
     private static WfNodeDto knowledgeNode(String uuid, String title, long componentId, String kbUuid, String kbName) {
