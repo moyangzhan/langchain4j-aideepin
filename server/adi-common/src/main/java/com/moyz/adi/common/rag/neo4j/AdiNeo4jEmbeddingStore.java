@@ -105,27 +105,40 @@ public class AdiNeo4jEmbeddingStore implements EmbeddingStore<TextSegment> {
         }
     }
 
-    public EmbeddingSearchResult<TextSegment> searchByMetadata(Filter filter, int maxResult) {
+    /**
+     * Scan nodes matching the metadata filter whose text property is non-blank, ordered by id
+     * descending. The non-blank condition lives in the query itself, so already-cleared nodes
+     * never occupy the result window and the limit acts as a per-run batch over the remaining
+     * text nodes.
+     */
+    public EmbeddingSearchResult<TextSegment> searchNonBlankTextByMetadata(Filter filter, int maxResult) {
         try (var session = session()) {
-            Node node = node(this.sanitizedLabel).named("node");
-            AdiNeo4jFilterMapper neo4jFilterMapper = new AdiNeo4jFilterMapper(node);
-            Condition condition = node.property(this.embeddingProperty)
-                    .isNotNull()
-                    .and(neo4jFilterMapper.getCondition(filter));
-            Statement statement = match(node)
-                    .where(condition)
-                    .with(node)
-                    .returning(Cypher.raw("properties(node) as metadata, node['id'] as id, node.text as text, node.embedding as embedding, 1 as score"))
-                    .orderBy(name(idProperty))
-                    .descending()
-                    .limit(parameter("maxResults"))
-                    .build();
+            Statement statement = buildNonBlankTextStatement(this.sanitizedLabel, this.embeddingProperty,
+                    this.idProperty, filter);
             String cypherQuery = Renderer.getDefaultRenderer().render(statement);
-            log.info("searchByMetadata cypherQuery: {}", cypherQuery);
+            log.info("searchNonBlankTextByMetadata cypherQuery: {}", cypherQuery);
             Map<String, Object> params = new HashMap<>();
             params.put("maxResults", maxResult);
             return getEmbeddingSearchResult(session, cypherQuery, params);
         }
+    }
+
+    static Statement buildNonBlankTextStatement(String label, String embeddingProperty, String idProperty,
+                                                Filter filter) {
+        Node node = node(label).named("node");
+        Condition condition = node.property(embeddingProperty)
+                .isNotNull()
+                .and(node.property("text").isNotNull())
+                .and(not(node.property("text").isEqualTo(literalOf(""))))
+                .and(new AdiNeo4jFilterMapper(node).getCondition(filter));
+        return match(node)
+                .where(condition)
+                .with(node)
+                .returning(Cypher.raw("properties(node) as metadata, node['id'] as id, node.text as text, node.embedding as embedding, 1 as score"))
+                .orderBy(name(idProperty))
+                .descending()
+                .limit(parameter("maxResults"))
+                .build();
     }
 
     private EmbeddingSearchResult<TextSegment> getEmbeddingSearchResult(

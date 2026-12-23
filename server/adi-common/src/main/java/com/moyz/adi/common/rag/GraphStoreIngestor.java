@@ -147,8 +147,8 @@ public class GraphStoreIngestor {
                 String to = sourceName.compareTo(targetName) <= 0 ? targetName : sourceName;
                 addEdgeRow(edgeRows, edgeRow(kbUuid, docUuid, textSegmentId, from, to, edgeDescription, weight));
                 // 账本：端点不变式--边的每个贡献者必然也是两端顶点的贡献者（独占顶点删除无损的前提）
-                addVertexRow(vertexRows, vertexRow(kbUuid, docUuid, textSegmentId, sourceName, null, null));
-                addVertexRow(vertexRows, vertexRow(kbUuid, docUuid, textSegmentId, targetName, null, null));
+                addVertexRow(vertexRows, vertexRow(kbUuid, docUuid, textSegmentId, sourceName, "", ""));
+                addVertexRow(vertexRows, vertexRow(kbUuid, docUuid, textSegmentId, targetName, "", ""));
             }
         }
         return new ParsedSegment(metadata, filter, textSegmentId, entities, relationships);
@@ -332,7 +332,7 @@ public class GraphStoreIngestor {
         DocumentGraphVertex exist = rows.get(key);
         if (exist == null) {
             rows.put(key, row);
-        } else if (exist.getDescription() == null && row.getDescription() != null) {
+        } else if (StringUtils.isBlank(exist.getDescription()) && StringUtils.isNotBlank(row.getDescription())) {
             exist.setEntityType(row.getEntityType());
             exist.setDescription(row.getDescription());
         }
@@ -348,8 +348,8 @@ public class GraphStoreIngestor {
         row.setDocUuid(docUuid);
         row.setSegmentUuid(segmentUuid);
         row.setName(name);
-        row.setEntityType(entityType);
-        row.setDescription(description);
+        row.setEntityType(null == entityType ? "" : entityType);
+        row.setDescription(null == description ? "" : description);
         return row;
     }
 
@@ -360,7 +360,7 @@ public class GraphStoreIngestor {
         row.setSegmentUuid(segmentUuid);
         row.setSourceName(sourceName);
         row.setTargetName(targetName);
-        row.setDescription(description);
+        row.setDescription(null == description ? "" : description);
         row.setWeight(weight);
         return row;
     }
