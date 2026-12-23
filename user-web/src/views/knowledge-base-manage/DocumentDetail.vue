@@ -297,8 +297,15 @@ async function onQaImportBefore(data: {
 }
 
 // non-2xx responses fire @error, not @finish: without this handler the row just hangs silently
-function onQaImportError() {
-  ms.error(t('common.uploadFailed'))
+function onQaImportError({ event }: { event?: ProgressEvent }) {
+  const xhr = event?.target as XMLHttpRequest | undefined
+  let message = ''
+  try {
+    message = JSON.parse(xhr?.response || '{}').message || ''
+  } catch {
+    message = ''
+  }
+  ms.error(message || t('common.uploadFailed'))
 }
 
 watch(() => authStore.token, (val) => {

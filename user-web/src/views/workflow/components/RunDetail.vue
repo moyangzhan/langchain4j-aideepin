@@ -337,14 +337,11 @@ function handleFileListChange(fileList: UploadFileInfo[]) {
 }
 
 function onUploadFinish({ file, event }: { file: UploadFileInfo; event?: ProgressEvent }) {
-  console.log('onUploadFinish', file, event)
   const res = JSON.parse((event?.target as XMLHttpRequest).response)
-  if (res.success) {
-    console.log('uploaded file data:', res.data)
+  if (res.success)
     uploadedFileUuids.value.push(res.data.uuid)
-  } else {
-    console.log(`onUploadFinish err:${res.data}`)
-  }
+  else
+    ms.error(res.message || t('common.uploadFailed'))
   return file
 }
 

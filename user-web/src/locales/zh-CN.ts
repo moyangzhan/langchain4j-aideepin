@@ -948,4 +948,7 @@ export default {
   api: {
     noPermission: '无登录权限',
   },
+  credential: {
+    systemAbnormalBanner: '系统加密配置可能已变更，部分功能暂时无法使用。请联系管理员处理。',
+  },
 }

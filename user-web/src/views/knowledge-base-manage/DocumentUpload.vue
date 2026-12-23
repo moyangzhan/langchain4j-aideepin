@@ -86,13 +86,21 @@ function markUploadFailed(file: UploadFileInfo) {
     row.status = 'error'
 }
 
-function onUploadError({ file }: { file: UploadFileInfo; event?: ProgressEvent }) {
+function onUploadError({ file, event }: { file: UploadFileInfo; event?: ProgressEvent }) {
   uploadHasError = true
   markUploadFailed(file)
+  const xhr = event?.target as XMLHttpRequest | undefined
+  let message = ''
+  try {
+    message = JSON.parse(xhr?.response || '{}').message || ''
+  } catch {
+    message = ''
+  }
+  const reason = message || t('common.uploadFailed')
   if (uploadSegmentMode.value === 'qa')
-    recordQaFailure(file, t('common.uploadFailed'))
+    recordQaFailure(file, reason)
   else
-    ms.error(t('common.uploadFailed'))
+    ms.error(reason)
 }
 
 // true from submit until every file settles (uploaded / failed)

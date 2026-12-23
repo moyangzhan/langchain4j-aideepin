@@ -8,6 +8,7 @@ import { AppsOutline, ChatboxEllipsesOutline, ColorPaletteOutline, ImagesOutline
 import { ToolKit } from '@vicons/carbon'
 import { Prompt as PromptIcon } from '@vicons/tabler'
 import { NaiveProvider, PromptStore } from '@/components/common'
+import CredentialAbnormalBanner from '@/components/common/CredentialAbnormalBanner.vue'
 import { useTheme } from '@/hooks/useTheme'
 import { useLanguage } from '@/hooks/useLanguage'
 import { t } from '@/locales'
@@ -222,6 +223,7 @@ onMounted(async () => {
           </NSpace>
         </NLayoutSider>
         <NLayout>
+          <CredentialAbnormalBanner />
           <!-- <KeepAlive>
             <RouterView :key="routePath" />
           </KeepAlive> -->

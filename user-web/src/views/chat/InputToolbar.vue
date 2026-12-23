@@ -54,7 +54,7 @@ function handleFinish({ file, event }: { file: UploadFileInfo; event?: ProgressE
   if (res.success)
     emit('uploadFinish', { file, uuid: res.data.uuid, url: res.data.url })
   else
-    console.log(`handleFinish err:${res.data}`)
+    ms.error(res.message || t('common.uploadFailed'))
 }
 
 // DeepSeek 深度思考模式与工具调用不兼容（langchain4j #3461: partialArguments cannot be null）

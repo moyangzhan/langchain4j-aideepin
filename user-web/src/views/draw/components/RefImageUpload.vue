@@ -62,7 +62,7 @@ function handleFinish({ file, event }: { file: UploadFileInfo; event?: ProgressE
     refImages.value.push(entry)
     notifyChange()
   } else {
-    console.log(`ref image upload err:${res.message}`)
+    ms.error(res.message || t('common.uploadFailed'))
   }
 }
 

@@ -11,6 +11,12 @@ function getSysConfig<T = any>() {
   })
 }
 
+function fetchCredentialAbnormal<T = any>() {
+  return get<T>({
+    url: '/sys/config/credential-abnormal',
+  })
+}
+
 function fetchUserConfig<T = any>() {
   return get<T>({
     url: '/user/config',
@@ -935,6 +941,7 @@ function userActivePreview<T>(code: string) {
 
 export default {
   getSysConfig,
+  fetchCredentialAbnormal,
   login,
   register,
   logout,

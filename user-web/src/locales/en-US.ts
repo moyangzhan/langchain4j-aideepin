@@ -949,4 +949,7 @@ export default {
   api: {
     noPermission: 'No login permission',
   },
+  credential: {
+    systemAbnormalBanner: 'The system encryption configuration may have changed and some features are temporarily unavailable. Please contact your administrator.',
+  },
 }

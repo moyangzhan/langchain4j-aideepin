@@ -32,7 +32,7 @@ function onShowConfigModal(mcpInfo: Mcp.McpInfo) {
       </div>
       <div
         v-if="authStore.token && mcpStore.myUserMcpList.length === 0"
-        class="flex items-center justify-center mt-4 text-center text-neutral-400" :class="[isMobile ? 'p-2' : 'p-4']"
+        class="flex items-center justify-center w-full mt-4 text-center text-neutral-400" :class="[isMobile ? 'p-2' : 'p-4']"
       >
         <NIcon :component="Cat" size="32" />{{ t('common.noData') }}
       </div>
