@@ -11,6 +11,8 @@ spring:
     name: AIDeepIn
   profiles:
     active: dev
+  config:
+    import: optional:classpath:application-backfill.yml
   mvc:
     async:
       request-timeout: 180000

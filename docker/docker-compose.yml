@@ -34,6 +34,9 @@ services:
       ADI_MAIL_PASSWORD: ${ADI_MAIL_PASSWORD}
       ADI_ENCRYPT_AES_KEY: ${ADI_ENCRYPT_AES_KEY}
       ADI_CORS_ALLOWED_ORIGINS: ${ADI_CORS_ALLOWED_ORIGINS:-}
+      # Upgrade-only data-backfill switches (see the upgrade section in .env; default off)
+      ADI_UPGRADE_SEGMENT_NEO4J_BACKFILL: ${ADI_UPGRADE_SEGMENT_NEO4J_BACKFILL:-false}
+      ADI_UPGRADE_API_KEY_HASH_BACKFILL: ${ADI_UPGRADE_API_KEY_HASH_BACKFILL:-false}
       # Neo4j (optional, uncomment if needed)
       # ADI_NEO4J_HOST: ${ADI_NEO4J_HOST}
       # ADI_NEO4J_PORT: ${ADI_NEO4J_PORT}

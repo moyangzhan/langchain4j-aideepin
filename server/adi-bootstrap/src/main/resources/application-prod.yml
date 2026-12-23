@@ -32,12 +32,14 @@ spring:
           min-idle: 1
 
 adi:
+  # --- [EN] ---
   # Embedding model options (see embedding type data in adi_ai_model):
   # local:all-minilm-l6-v2 (Better for English, weaker for Chinese)
   # local:bge-small-zh-v1.5 (Default, better for Chinese, uses more memory than all-minilm-l6-v2)
   # openai:text-embedding-3-small, openai:text-embedding-3-large (Multilingual)
   # dashscope:text-embedding-v1, dashscope:text-embedding-v3 (Multilingual, better for Chinese)
   # Note: Different vector models with different dimensions generate incompatible vector spaces that cannot be stored in the same table for mixed search. Recommend deciding on a vector model and its dimensions early in the project. If changed later, vector data must be regenerated.
+  # --- [CN] ---
   # 向量模型选项（参见 adi_ai_model 中 embedding 类型的数据）：
   # local:all-minilm-l6-v2（英文效果较好，中文效果较差）
   # local:bge-small-zh-v1.5（默认、中文效果较好、相比 all-minilm-l6-v2 占用内存较大）

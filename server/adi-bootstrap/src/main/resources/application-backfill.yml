@@ -1,0 +1,20 @@
+# New installations: ignore this file. It exists only for upgrades that need a one-off data backfill.
+#
+# One-off upgrade switches, loaded alongside application.yml; false keeps a switch off.
+# Enable via the env var in its placeholder (env wins over this file) or change the default here.
+# Docker deployments: set the env var in the docker .env.
+#
+# One-off DATA backfill switches - NOT database schema migration or initialization.
+# Run the database migration SQL first (see the upgrade guide), enable only the
+# switch that upgrade needs, then set it back to false once the startup log reports
+# done.
+adi:
+  upgrade:
+    # Only for upgrades from v3.29.0 or earlier to v3.30.0+ on the neo4j vector backend:
+    # enables the segment text backfill of db_migration/013_segment_refactor.sql.
+    # Not needed for new installs or pgvector deployments
+    segment-neo4j-backfill: ${ADI_UPGRADE_SEGMENT_NEO4J_BACKFILL:false}
+    # Only for upgrades from v3.34.0 or earlier to v3.35.0+ with external API keys in use:
+    # enables the api_key_hash backfill of db_migration/022_encrypt_credentials.sql (Section 3).
+    # Not needed for new installs or deployments already on v3.35.0+
+    api-key-hash-backfill: ${ADI_UPGRADE_API_KEY_HASH_BACKFILL:false}
