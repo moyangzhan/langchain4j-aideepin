@@ -103,4 +103,8 @@ public class KnowledgeBase extends BaseEntity {
     @Schema(title = "外部系统对接密钥 | API key for external system integration")
     @TableField("api_key")
     private String apiKey;
+
+    @Schema(title = "API Key 的 SHA-256 哈希（定长匹配用，不可逆） | SHA-256 hash of the API key for exact-match lookup")
+    @TableField("api_key_hash")
+    private String apiKeyHash;
 }

@@ -158,8 +158,7 @@ CREATE TABLE adi_model_platform
     name                     varchar(45)   default ''                not null,
     title                    varchar(45)   default ''                not null,
     base_url                 varchar(250)  default ''                not null,
-    api_key                  varchar(100)  default ''                not null,
-    secret_key               varchar(100)  default ''                not null,
+    api_key                  varchar(500)  default ''                not null,
     remark                   varchar(1000) default ''                not null,
     is_proxy_enable          boolean       default false             not null,
     is_openai_api_compatible boolean       default false             not null,
@@ -172,8 +171,7 @@ COMMENT ON TABLE adi_model_platform IS 'Model platform (model provider)';
 COMMENT ON COLUMN adi_model_platform.name IS 'Model provider name, e.g., openai, dashscope, ollama';
 COMMENT ON COLUMN adi_model_platform.title IS 'Model provider title, a more readable name, e.g., OpenAI, DeepSeek';
 COMMENT ON COLUMN adi_model_platform.base_url IS 'API base URL of the model provider';
-COMMENT ON COLUMN adi_model_platform.api_key IS 'API Key of the model provider';
-COMMENT ON COLUMN adi_model_platform.secret_key IS 'Deprecated, only used by Qianfan which is no longer supported';
+COMMENT ON COLUMN adi_model_platform.api_key IS 'API Key of the model provider, encrypted with the enc:v1: prefix when saved through the service layer; values written directly by SQL stay plaintext';
 COMMENT ON COLUMN adi_model_platform.is_proxy_enable IS 'Whether to access the model provider API through a proxy';
 COMMENT ON COLUMN adi_model_platform.is_openai_api_compatible IS 'Whether compatible with OpenAI API format';
 COMMENT ON COLUMN adi_model_platform.remark IS 'Additional remarks about the model provider';
@@ -281,6 +279,7 @@ CREATE TABLE adi_character
     is_enable_thinking        boolean       default false             not null,
     is_enable_web_search      boolean       default false             not null,
     audio_config              jsonb         default '{}'              not null,
+    api_key_hash              varchar(64)   default ''                not null,
     api_key                   varchar(200)  default ''                not null,
     create_time               timestamp     default CURRENT_TIMESTAMP not null,
     update_time               timestamp     default CURRENT_TIMESTAMP not null,
@@ -301,6 +300,8 @@ COMMENT ON COLUMN adi_character.is_enable_thinking IS 'Whether thinking/reasonin
 COMMENT ON COLUMN adi_character.is_enable_web_search IS 'Whether to enable web search';
 COMMENT ON COLUMN adi_character.audio_config IS 'Audio configuration, stored in JSON format, e.g., {"voice":{"param_name":"longyingda","model":"cosyvoice-v2","platform":"dashscope"}}';
 COMMENT ON COLUMN adi_character.api_key IS 'API key for external system integration (AES encrypted)';
+COMMENT ON COLUMN adi_character.api_key_hash IS 'SHA-256 hex of the plaintext API key, for exact-match validation lookups';
+CREATE INDEX idx_character_api_key_hash ON adi_character (api_key_hash);
 
 
 CREATE TRIGGER trigger_character_update_time
@@ -759,6 +760,7 @@ CREATE TABLE adi_user_ext_api_key
     id            bigserial primary key,
     user_id       bigint        default 0                 not null,
     resource_type varchar(20)   default ''                not null,
+    api_key_hash    varchar(64) default ''                not null,
     api_key       varchar(256)  default ''                not null,
     create_time   timestamp     default CURRENT_TIMESTAMP not null,
     update_time   timestamp     default CURRENT_TIMESTAMP not null,
@@ -769,10 +771,13 @@ CREATE UNIQUE INDEX udx_user_resource_type
     ON adi_user_ext_api_key(user_id, resource_type)
     WHERE is_deleted = false;
 
+CREATE INDEX idx_user_ext_api_key_hash ON adi_user_ext_api_key (api_key_hash);
+
 COMMENT ON TABLE adi_user_ext_api_key IS 'User-level External API Key';
 COMMENT ON COLUMN adi_user_ext_api_key.user_id IS 'User ID';
 COMMENT ON COLUMN adi_user_ext_api_key.resource_type IS 'Resource type: draw, mcp';
 COMMENT ON COLUMN adi_user_ext_api_key.api_key IS 'Encrypted External API Key';
+COMMENT ON COLUMN adi_user_ext_api_key.api_key_hash IS 'SHA-256 hex of the plaintext API key, for exact-match validation lookups';
 
 CREATE TRIGGER trigger_user_ext_api_key_update_time
     BEFORE UPDATE
@@ -810,6 +815,7 @@ create table adi_knowledge_base
     star_count             int           default 0                 not null,
     item_count             int           default 0                 not null,
     embedding_count        int           default 0                 not null,
+    api_key_hash    varchar(64) default ''                not null,
     api_key                varchar(200)  default ''                not null,
     create_time            timestamp     default CURRENT_TIMESTAMP not null,
     update_time            timestamp     default CURRENT_TIMESTAMP not null,
@@ -843,6 +849,8 @@ comment on column adi_knowledge_base.create_time is 'Creation time';
 comment on column adi_knowledge_base.update_time is 'Last update time';
 comment on column adi_knowledge_base.is_deleted is 'Whether the record is soft-deleted';
 comment on column adi_knowledge_base.api_key is 'API key for external system integration (AES encrypted)';
+comment on column adi_knowledge_base.api_key_hash is 'SHA-256 hex of the plaintext API key, for exact-match validation lookups';
+CREATE INDEX idx_knowledge_base_api_key_hash ON adi_knowledge_base (api_key_hash);
 
 create trigger trigger_kb_update_time
     before update
@@ -1216,6 +1224,7 @@ create table adi_workflow
     user_id     bigint       default 0                 not null,
     is_public   boolean      default false             not null,
     is_enable   boolean      default true              not null,
+    api_key_hash    varchar(64) default ''                not null,
     api_key     varchar(200) default ''                not null,
     create_time timestamp    default CURRENT_TIMESTAMP not null,
     update_time timestamp    default CURRENT_TIMESTAMP not null,
@@ -1225,6 +1234,8 @@ create table adi_workflow
 -- template
 comment on table adi_workflow is 'Workflow Definition (User-defined Workflow)';
 comment on column adi_workflow.api_key is 'API key for external system integration (AES encrypted)';
+comment on column adi_workflow.api_key_hash is 'SHA-256 hex of the plaintext API key, for exact-match validation lookups';
+CREATE INDEX idx_workflow_api_key_hash ON adi_workflow (api_key_hash);
 create trigger trigger_workflow
     before update
     on adi_workflow
@@ -1406,8 +1417,8 @@ create table adi_document_graph_vertex
     doc_uuid     varchar(32)               not null,
     segment_uuid varchar(32)               not null,
     name         varchar(256)              not null,
-    entity_type  varchar(64),
-    description  text,
+    entity_type  varchar(64) default ''    not null,
+    description  text        default ''    not null,
     create_time  timestamp   default CURRENT_TIMESTAMP not null,
     constraint uk_document_graph_vertex unique (kb_uuid, name, segment_uuid)
 );
@@ -1419,7 +1430,7 @@ comment on column adi_document_graph_vertex.kb_uuid is 'Knowledge Base UUID (ele
 comment on column adi_document_graph_vertex.doc_uuid is 'Document UUID of the contributing segment (denormalized from adi_document_segment for doc-level queries)';
 comment on column adi_document_graph_vertex.segment_uuid is 'Contributing segment uuid (adi_document_segment.uuid)';
 comment on column adi_document_graph_vertex.name is 'Vertex entity name (same key GraphStoreIngestor uses to address vertices)';
-comment on column adi_document_graph_vertex.entity_type is 'Entity type label from extraction (first-write wins, implicit endpoints null). Reserved for the future community-summary feature';
+comment on column adi_document_graph_vertex.entity_type is 'Entity type label from extraction (first-write wins, implicit endpoints empty string). Reserved for the future community-summary feature';
 comment on column adi_document_graph_vertex.description is 'Entity description fragment extracted from THIS segment. Element-level description = concatenation of all contribution fragments (aggregated on read; never stored merged)';
 
 create table adi_document_graph_edge
@@ -1430,7 +1441,7 @@ create table adi_document_graph_edge
     segment_uuid varchar(32)               not null,
     source_name  varchar(256)              not null,
     target_name  varchar(256)              not null,
-    description  text,
+    description  text        default ''    not null,
     weight       double precision default 1.0,
     create_time  timestamp   default CURRENT_TIMESTAMP not null,
     constraint uk_document_graph_edge unique (kb_uuid, source_name, target_name, segment_uuid)
@@ -1489,3 +1500,33 @@ comment on column adi_index_task.executor_epoch is 'Execution epoch generated at
 comment on column adi_index_task.start_time is 'Claim time of the latest attempt (NULL while never run); update_time at done/failed is the finish time - the pair gives execution duration for history analysis';
 comment on column adi_index_task.heartbeat_time is 'Executor liveness proof: initialized at claim and periodically refreshed while running (NULL when never run). A running row whose heartbeat is stale beyond the poller threshold is reset to pending (process-crash recovery)';
 comment on column adi_index_task.update_time is 'Last row change (enqueue / supersede / claim / finish / recovery); plain audit column - liveness is judged by heartbeat_time, not this column';
+
+-- ============================================================
+-- System log: append-only log of system-level events and instance startups
+-- ============================================================
+create table adi_sys_log
+(
+    id           bigserial primary key,
+    user_id      bigint        default 0                 not null,
+    scene        varchar(64)   default ''  not null,
+    before_value text          default ''                not null,
+    after_value  text          default ''                not null,
+    remark       text          default ''                not null,
+    duration     int           default 0                 not null,
+    create_time  timestamp     default CURRENT_TIMESTAMP not null,
+    update_time  timestamp     default CURRENT_TIMESTAMP not null,
+    is_deleted   boolean       default false             not null
+);
+comment on table adi_sys_log is 'Append-only log of system-level events (system startup, credential re-encryption, sys_config edits)';
+comment on column adi_sys_log.user_id is 'Operator; -1 = system-initiated, 0 = unspecified (column default)';
+comment on column adi_sys_log.scene is 'Event scene key, e.g. system_startup, credential_reencrypt or sys_config:storage_location_ali_oss';
+comment on column adi_sys_log.before_value is 'Stored value before the change (encrypted rows log ciphertext); empty string when not applicable, e.g. a bulk re-encryption logs counts in remark instead';
+comment on column adi_sys_log.after_value is 'Stored value after the change (encrypted rows log ciphertext); empty string when not applicable';
+comment on column adi_sys_log.remark is 'Free-text summary, e.g. the instance ip of a system_startup row or the per-surface counts of a credential re-encryption';
+comment on column adi_sys_log.duration is 'Operation duration in ms';
+
+create trigger trigger_sys_log_update_time
+    before update
+    on adi_sys_log
+    for each row
+execute procedure update_modified_column();

@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.moyz.adi.common.base.ThreadContext;
+import com.moyz.adi.common.credential.CredentialCipher;
 import com.moyz.adi.common.dto.UserMcpDto;
 import com.moyz.adi.common.dto.mcp.UserMcpUpdateReq;
 import com.moyz.adi.common.entity.AiModel;
@@ -176,6 +177,20 @@ class UserMcpHttpBindingTest {
         assertEquals(1, clients.size());
         assertTrue(requests.stream().filter(r -> r.method.equals("initialize")).allMatch(r -> r.authorization.equals("Bearer u10-edited") && !r.query.contains("u10-edited")));
         assertNoSecretsInLogs("u10-first", "u10-edited");
+    }
+
+    @Test
+    void aValueStartingWithTheCredentialPrefixStillRoundTripsThroughTheFieldLevelPath() throws Exception {
+        UserMcpDto saved = service.saveOrUpdate(edit("enc:v1:not-a-real-cipher", true));
+        assertEquals("enc:v1:not-a-real-cipher", saved.getMcpCustomizedParams().get(0).getValue());
+        UserMcp persisted = stored.get(key(10L, 100L));
+        assertFalse(String.valueOf(persisted.getMcpCustomizedParams().get(0).getValue()).startsWith(CredentialCipher.PREFIX));
+        assertEquals("enc:v1:not-a-real-cipher",
+                AesUtil.decrypt(String.valueOf(persisted.getMcpCustomizedParams().get(0).getValue())));
+        clients.addAll(service.createMcpClients(10L, List.of(100L)));
+        assertEquals(1, clients.size());
+        assertTrue(requests.stream().filter(r -> r.method.equals("initialize")).allMatch(r -> r.authorization.equals("Bearer enc:v1:not-a-real-cipher")));
+        assertNoSecretsInLogs("enc:v1:not-a-real-cipher");
     }
 
     @Test

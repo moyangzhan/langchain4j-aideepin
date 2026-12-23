@@ -72,7 +72,7 @@ public class ModelController {
         List<ModelPlatform> platforms = modelPlatformService.listAll();
         platforms.forEach(item -> {
             item.setApiKey("");
-            item.setSecretKey("");
+            item.setCredentialDecryptFailed(null);
         });
         return platforms;
     }

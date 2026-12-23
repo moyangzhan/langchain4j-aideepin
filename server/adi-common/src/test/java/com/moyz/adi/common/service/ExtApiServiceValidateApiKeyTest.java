@@ -1,13 +1,18 @@
 package com.moyz.adi.common.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.moyz.adi.common.base.ThreadContext;
+import com.moyz.adi.common.credential.CredentialCipher;
+import com.moyz.adi.common.dto.ApiKeyResp;
 import com.moyz.adi.common.entity.Character;
 import com.moyz.adi.common.entity.KnowledgeBase;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.entity.UserExtApiKey;
 import com.moyz.adi.common.entity.Workflow;
 import com.moyz.adi.common.enums.UserStatusEnum;
+import java.util.List;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.CharacterMapper;
 import com.moyz.adi.common.mapper.KnowledgeBaseMapper;
@@ -18,6 +23,7 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.MessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -25,18 +31,20 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * An external API key acts on behalf of the account that owns the resource: once that account is
- * deleted, every key shape issued for it — resource-level (character / knowledge base / workflow)
- * included — is rejected, while a live owner keeps validating.
+ * An external API key acts on behalf of the account that owns the resource.
+ * Once that account is deleted, every key shape issued for it is rejected,
+ * resource-level (character / knowledge base / workflow) included,
+ * while a live owner keeps validating.
  * <p>
- * 外部 API Key 代所有者账号行使权限：所有者账号已软删时，角色 / 知识库 / 工作流的资源级 Key
- * 一律失效；所有者正常时照常通过。
+ * 外部 API Key 代所有者账号行使权限：所有者账号已软删时，角色 / 知识库 / 工作流的资源级 Key 一律失效；所有者正常时照常通过。
  */
 class ExtApiServiceValidateApiKeyTest {
 
@@ -97,12 +105,13 @@ class ExtApiServiceValidateApiKeyTest {
     @AfterEach
     void tearDown() {
         AesUtil.AES_KEY = previousAesKey;
+        ThreadContext.unload();
         ReflectionTestUtils.setField(SpringUtil.class, "applicationContext", null);
     }
 
     @Test
     void characterKeyOfADeletedAccountIsRejected() {
-        when(characterMapper.selectOne(any())).thenReturn(character(OWNER_ID));
+        when(characterMapper.selectList(any())).thenReturn(List.of(character(OWNER_ID)));
         when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, true));
 
         assertInvalidKey("character");
@@ -110,7 +119,7 @@ class ExtApiServiceValidateApiKeyTest {
 
     @Test
     void knowledgeBaseKeyOfADeletedAccountIsRejected() {
-        when(knowledgeBaseMapper.selectOne(any())).thenReturn(knowledgeBase(OWNER_ID));
+        when(knowledgeBaseMapper.selectList(any())).thenReturn(List.of(knowledgeBase(OWNER_ID)));
         when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, true));
 
         assertInvalidKey("knowledge");
@@ -118,7 +127,7 @@ class ExtApiServiceValidateApiKeyTest {
 
     @Test
     void workflowKeyOfADeletedAccountIsRejected() {
-        when(workflowMapper.selectOne(any())).thenReturn(workflow(OWNER_ID));
+        when(workflowMapper.selectList(any())).thenReturn(List.of(workflow(OWNER_ID)));
         when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, true));
 
         assertInvalidKey("workflow");
@@ -126,7 +135,7 @@ class ExtApiServiceValidateApiKeyTest {
 
     @Test
     void characterKeyOfAnActiveAccountStillResolves() {
-        when(characterMapper.selectOne(any())).thenReturn(character(OWNER_ID));
+        when(characterMapper.selectList(any())).thenReturn(List.of(character(OWNER_ID)));
         when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, false));
 
         ExtApiService.ValidateResult result = extApiService.validateApiKey(RAW_KEY, "character");
@@ -137,7 +146,7 @@ class ExtApiServiceValidateApiKeyTest {
 
     @Test
     void characterKeyOfAFrozenAccountIsRejected() {
-        when(characterMapper.selectOne(any())).thenReturn(character(OWNER_ID));
+        when(characterMapper.selectList(any())).thenReturn(List.of(character(OWNER_ID)));
         when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, UserStatusEnum.FREEZE));
 
         assertInvalidKey("character");
@@ -145,7 +154,7 @@ class ExtApiServiceValidateApiKeyTest {
 
     @Test
     void characterKeyOfAnUnactivatedAccountIsRejected() {
-        when(characterMapper.selectOne(any())).thenReturn(character(OWNER_ID));
+        when(characterMapper.selectList(any())).thenReturn(List.of(character(OWNER_ID)));
         when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, UserStatusEnum.WAIT_CONFIRM));
 
         assertInvalidKey("character");
@@ -153,12 +162,119 @@ class ExtApiServiceValidateApiKeyTest {
 
     @Test
     void userLevelKeyOfAFrozenAccountIsRejected() {
-        when(userExtApiKeyService.getByEncryptedKey(eq("draw"), any())).thenReturn(userLevelKey(OWNER_ID));
+        when(userExtApiKeyService.getByApiKeyHash("draw", ExtApiService.apiKeyHashOf(RAW_KEY))).thenReturn(List.of(userLevelKey(OWNER_ID)));
         when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, UserStatusEnum.FREEZE));
 
         BaseException exception = assertThrows(BaseException.class,
                 () -> extApiService.validateUserApiKey(RAW_KEY, "draw"));
         assertEquals("A0063", exception.getCode());
+    }
+
+    @Test
+    void userLevelKeyCandidateSharingTheHashIsMatchedOnTheFullKey() {
+        UserExtApiKey colliding = userLevelKey(99L, "ext-other-key");
+        UserExtApiKey matching = userLevelKey(OWNER_ID);
+        when(userExtApiKeyService.getByApiKeyHash("draw", ExtApiService.apiKeyHashOf(RAW_KEY))).thenReturn(List.of(colliding, matching));
+        when(userService.getById(OWNER_ID)).thenReturn(user(OWNER_ID, false));
+
+        ExtApiService.ValidateResult result = extApiService.validateUserApiKey(RAW_KEY, "draw");
+
+        assertEquals(OWNER_ID, result.ownerUser().getId());
+    }
+
+    @Test
+    void userLevelKeyHashHitWithADifferentFullKeyIsRejected() {
+        UserExtApiKey colliding = userLevelKey(99L, "ext-other-key");
+        when(userExtApiKeyService.getByApiKeyHash("draw", ExtApiService.apiKeyHashOf(RAW_KEY))).thenReturn(List.of(colliding));
+
+        BaseException exception = assertThrows(BaseException.class,
+                () -> extApiService.validateUserApiKey(RAW_KEY, "draw"));
+        assertEquals("A0062", exception.getCode());
+    }
+
+    @Test
+    void maskedCharacterKeyInfoKeepsFirstEightAndLastFourCharacters() {
+        String rawKey = "ext-1234567890abcdef";
+        when(characterMapper.selectOne(any())).thenReturn(character(OWNER_ID, rawKey));
+        ThreadContext.setCurrentUser(user(OWNER_ID, false));
+
+        ApiKeyResp resp = extApiService.getApiKeyInfo("character", RESOURCE_UUID);
+
+        assertEquals("ext-1234****cdef", resp.getMaskedKey());
+    }
+
+    @Test
+    void maskedUserLevelKeyInfoKeepsFirstEightAndLastFourCharacters() {
+        String rawKey = "ext-1234567890abcdef";
+        when(userExtApiKeyService.getByUserAndType(OWNER_ID, "draw")).thenReturn(userLevelKey(OWNER_ID, rawKey));
+        ThreadContext.setCurrentUser(user(OWNER_ID, false));
+
+        ApiKeyResp resp = extApiService.getUserApiKeyInfo("draw");
+
+        assertEquals("ext-1234****cdef", resp.getMaskedKey());
+    }
+
+    @Test
+    void generateCharacterKeyWritesHashAlongsideTheCiphertext() {
+        ThreadContext.setCurrentUser(user(OWNER_ID, false));
+        when(characterMapper.selectOne(any())).thenReturn(character(OWNER_ID));
+        when(characterMapper.update(any(), any())).thenReturn(1);
+
+        ApiKeyResp resp = extApiService.generateApiKey("character", RESOURCE_UUID);
+
+        ArgumentCaptor<LambdaUpdateWrapper> captor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(characterMapper).update(any(), captor.capture());
+        assertGeneratedPreview(captor.getValue(), resp.getRawKey());
+    }
+
+    @Test
+    void generateKnowledgeBaseKeyWritesHashAlongsideTheCiphertext() {
+        ThreadContext.setCurrentUser(user(OWNER_ID, false));
+        when(knowledgeBaseMapper.selectOne(any())).thenReturn(knowledgeBase(OWNER_ID));
+        when(knowledgeBaseMapper.update(any(), any())).thenReturn(1);
+
+        ApiKeyResp resp = extApiService.generateApiKey("knowledge", RESOURCE_UUID);
+
+        ArgumentCaptor<LambdaUpdateWrapper> captor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(knowledgeBaseMapper).update(any(), captor.capture());
+        assertGeneratedPreview(captor.getValue(), resp.getRawKey());
+    }
+
+    @Test
+    void generateWorkflowKeyWritesHashAlongsideTheCiphertext() {
+        ThreadContext.setCurrentUser(user(OWNER_ID, false));
+        when(workflowMapper.selectOne(any())).thenReturn(workflow(OWNER_ID));
+        when(workflowMapper.update(any(), any())).thenReturn(1);
+
+        ApiKeyResp resp = extApiService.generateApiKey("workflow", RESOURCE_UUID);
+
+        ArgumentCaptor<LambdaUpdateWrapper> captor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(workflowMapper).update(any(), captor.capture());
+        assertGeneratedPreview(captor.getValue(), resp.getRawKey());
+    }
+
+    @Test
+    void generateUserLevelKeyWritesHashAlongsideTheCiphertext() {
+        ThreadContext.setCurrentUser(user(OWNER_ID, false));
+
+        ApiKeyResp resp = extApiService.generateUserApiKey("draw");
+
+        ArgumentCaptor<String> encryptedCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> hashCaptor = ArgumentCaptor.forClass(String.class);
+        verify(userExtApiKeyService).saveOrUpdate(eq(OWNER_ID), eq("draw"),
+                encryptedCaptor.capture(), hashCaptor.capture());
+        assertEquals(ExtApiService.apiKeyHashOf(resp.getRawKey()), hashCaptor.getValue());
+        assertEquals(resp.getRawKey(), CredentialCipher.decrypt(encryptedCaptor.getValue()));
+    }
+
+    private void assertGeneratedPreview(LambdaUpdateWrapper<?> wrapper, String rawKey) {
+        String sqlSet = wrapper.getSqlSet();
+        assertTrue(sqlSet.contains("api_key_hash"), sqlSet);
+        assertTrue(wrapper.getParamNameValuePairs().containsValue(ExtApiService.apiKeyHashOf(rawKey)),
+                String.valueOf(wrapper.getParamNameValuePairs()));
+        assertEquals(36, rawKey.length());
+        assertTrue(rawKey.startsWith("ext-"));
+        assertTrue(rawKey.matches("ext-[0-9a-f]{32}"));
     }
 
     private void assertInvalidKey(String type) {
@@ -167,10 +283,16 @@ class ExtApiServiceValidateApiKeyTest {
     }
 
     private Character character(Long ownerId) {
+        return character(ownerId, RAW_KEY);
+    }
+
+    private Character character(Long ownerId, String rawKey) {
         Character character = new Character();
+        character.setId(1L);
         character.setUuid(RESOURCE_UUID);
         character.setUserId(ownerId);
-        character.setApiKey("encrypted-key");
+        character.setApiKey(AesUtil.encrypt(rawKey));
+        character.setApiKeyHash(ExtApiService.apiKeyHashOf(rawKey));
         return character;
     }
 
@@ -178,7 +300,8 @@ class ExtApiServiceValidateApiKeyTest {
         KnowledgeBase knowledgeBase = new KnowledgeBase();
         knowledgeBase.setUuid(RESOURCE_UUID);
         knowledgeBase.setOwnerId(ownerId);
-        knowledgeBase.setApiKey("encrypted-key");
+        knowledgeBase.setApiKey(AesUtil.encrypt(RAW_KEY));
+        knowledgeBase.setApiKeyHash(ExtApiService.apiKeyHashOf(RAW_KEY));
         return knowledgeBase;
     }
 
@@ -186,7 +309,8 @@ class ExtApiServiceValidateApiKeyTest {
         Workflow workflow = new Workflow();
         workflow.setUuid(RESOURCE_UUID);
         workflow.setUserId(ownerId);
-        workflow.setApiKey("encrypted-key");
+        workflow.setApiKey(AesUtil.encrypt(RAW_KEY));
+        workflow.setApiKeyHash(ExtApiService.apiKeyHashOf(RAW_KEY));
         return workflow;
     }
 
@@ -195,6 +319,7 @@ class ExtApiServiceValidateApiKeyTest {
         user.setId(id);
         user.setName("user-" + id);
         user.setIsDeleted(deleted);
+        user.setIsAdmin(false);
         user.setUserStatus(UserStatusEnum.NORMAL);
         return user;
     }
@@ -206,10 +331,16 @@ class ExtApiServiceValidateApiKeyTest {
     }
 
     private UserExtApiKey userLevelKey(Long ownerId) {
+        return userLevelKey(ownerId, RAW_KEY);
+    }
+
+    private UserExtApiKey userLevelKey(Long ownerId, String rawKey) {
         UserExtApiKey key = new UserExtApiKey();
+        key.setId(1L);
         key.setUserId(ownerId);
         key.setResourceType("draw");
-        key.setApiKey("encrypted-key");
+        key.setApiKey(AesUtil.encrypt(rawKey));
+        key.setApiKeyHash(ExtApiService.apiKeyHashOf(rawKey));
         return key;
     }
 }

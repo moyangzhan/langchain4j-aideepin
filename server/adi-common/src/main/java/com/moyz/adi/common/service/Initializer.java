@@ -14,15 +14,21 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Set;
 
 @Slf4j
 @Service
 public class Initializer {
+
+    // Defaults shipped in application.yml and the docker .env templates
+    private static final Set<String> PLACEHOLDER_AES_KEYS = Set.of("Ap9da0CopbjiKGc1", "your-16-char-key");
 
     @Value("${local.images}")
     private String imagePath;
@@ -64,15 +70,11 @@ public class Initializer {
      */
     @PostConstruct
     public void init() {
-        if (adiProperties.getEncrypt().getAesKey().equals("Ap9da0CopbjiKGc1")) {
-            throw new RuntimeException("Cannot use the default AES key. Please set your own key in application.yml => adi.encrypt.aes-key");
-        }
+        initAesKey();
         sysConfigService.loadAndCache();
         initDefaultLocale();
         aiModelService.init();
         checkAndInitFileOperator();
-
-        AesUtil.AES_KEY = adiProperties.getEncrypt().getAesKey();
 
         // 使用召回内容来源(RetrieveContentFrom)做为RAG名称以区分不同RAG实例
         EmbeddingRagContext.add(new EmbeddingRag(AdiConstant.RetrieveContentFrom.KNOWLEDGE_BASE, embeddingModel, kbEmbeddingStore));
@@ -84,6 +86,26 @@ public class Initializer {
         EmbeddingRagContext.add(new EmbeddingRag(AdiConstant.RetrieveContentFrom.CHARACTER_MEMORY_EPISODIC, embeddingModel, episodicEmbeddingStore));
 
         GraphRagContext.add(new GraphRag(AdiConstant.RetrieveContentFrom.KNOWLEDGE_BASE, kbGraphStore));
+    }
+
+    /**
+     * Validates the AES key and assigns it to {@link AesUtil} before any data is read.
+     * Loading sys config and model platforms decrypts credentials on the way in,
+     * so the key must already be in place when those steps run.
+     */
+    void initAesKey() {
+        String key = adiProperties.getEncrypt().getAesKey();
+        if (StringUtils.isBlank(key)) {
+            throw new RuntimeException("AES key is empty. Set adi.encrypt.aes-key in application.yml or pass ADI_ENCRYPT_AES_KEY.");
+        }
+        if (PLACEHOLDER_AES_KEYS.contains(key)) {
+            throw new RuntimeException("Cannot use a placeholder AES key. Set your own key in application.yml => adi.encrypt.aes-key or pass ADI_ENCRYPT_AES_KEY.");
+        }
+        if (key.getBytes(StandardCharsets.UTF_8).length != 16) {
+            throw new RuntimeException("AES key must be exactly 16 bytes (a 16-character ASCII string), got "
+                    + key.getBytes(StandardCharsets.UTF_8).length + " bytes.");
+        }
+        AesUtil.AES_KEY = key;
     }
 
     /**

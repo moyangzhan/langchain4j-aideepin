@@ -7,6 +7,8 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Slf4j
 @Service
 public class UserExtApiKeyService extends ServiceImpl<UserExtApiKeyMapper, UserExtApiKey> {
@@ -23,32 +25,35 @@ public class UserExtApiKeyService extends ServiceImpl<UserExtApiKeyMapper, UserE
     }
 
     /**
-     * 根据加密后的Key和资源类型获取API Key记录
+     * Lists the candidates of a resource type whose stored key hash matches;
+     * callers confirm the full key against every candidate.
      */
-    public UserExtApiKey getByEncryptedKey(String resourceType, String encryptedKey) {
+    public List<UserExtApiKey> getByApiKeyHash(String resourceType, String apiKeyHash) {
         return this.lambdaQuery()
                 .eq(UserExtApiKey::getResourceType, resourceType)
-                .eq(UserExtApiKey::getApiKey, encryptedKey)
+                .eq(UserExtApiKey::getApiKeyHash, apiKeyHash)
                 .eq(UserExtApiKey::getIsDeleted, false)
-                .one();
+                .list();
     }
 
     /**
      * 新增或更新用户的API Key
      */
-    public void saveOrUpdate(Long userId, String resourceType, String encryptedKey) {
+    public void saveOrUpdate(Long userId, String resourceType, String encryptedKey, String apiKeyHash) {
         UserExtApiKey existing = getByUserAndType(userId, resourceType);
 
         if (existing != null) {
             this.lambdaUpdate()
                     .eq(UserExtApiKey::getId, existing.getId())
                     .set(UserExtApiKey::getApiKey, encryptedKey)
+                    .set(UserExtApiKey::getApiKeyHash, apiKeyHash)
                     .update();
         } else {
             UserExtApiKey newRecord = new UserExtApiKey();
             newRecord.setUserId(userId);
             newRecord.setResourceType(resourceType);
             newRecord.setApiKey(encryptedKey);
+            newRecord.setApiKeyHash(apiKeyHash);
             this.save(newRecord);
         }
     }

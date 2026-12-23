@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
 import com.moyz.adi.common.cosntant.AdiConstant;
+import com.moyz.adi.common.credential.CredentialChangeMonitor;
 import com.moyz.adi.common.dto.mcp.McpAddOrEditReq;
 import com.moyz.adi.common.dto.mcp.McpCommonParam;
 import com.moyz.adi.common.dto.mcp.McpSearchReq;
@@ -135,7 +136,12 @@ public class McpService extends ServiceImpl<McpMapper, Mcp> {
                 if (decryptEnv) {
                     //已经加密的内容需要解密
                     if (Boolean.TRUE.equals(e.getEncrypted()) && e.getValue() != null) {
-                        e.setValue(AesUtil.decrypt(String.valueOf(e.getValue())));
+                        try {
+                            e.setValue(AesUtil.decrypt(String.valueOf(e.getValue())));
+                        } catch (RuntimeException ex) {
+                            CredentialChangeMonitor.notifyDecryptFailure();
+                            throw ex;
+                        }
                         e.setEncrypted(false);
                     }
                 } else {

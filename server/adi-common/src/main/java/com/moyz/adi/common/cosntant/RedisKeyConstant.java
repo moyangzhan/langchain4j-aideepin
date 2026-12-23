@@ -212,4 +212,25 @@ public class RedisKeyConstant {
     public static final String LOCK_JOBS_WF_EXPIRE = "lock:jobs:wf-expire";
 
     public static final String LOCK_JOBS_FILE_GC = "lock:jobs:file-gc";
+
+    /**
+     * Credential decryption failure counter
+     * Parameter: none
+     * Value: failure count
+     */
+    public static final String CREDENTIAL_DECRYPT_FAIL_COUNT = "credential:decrypt:fail-count";
+
+    /**
+     * Credential-change detection lock
+     * Parameter: none
+     * Value: 1
+     */
+    public static final String CREDENTIAL_CHANGE_CHECKING = "credential:change:checking";
+
+    /**
+     * Credential-change detection result
+     * Parameter: none
+     * Value: JSON array of CredentialInvalidItem
+     */
+    public static final String CREDENTIAL_CHANGE_RESULT = "credential:change:result";
 }

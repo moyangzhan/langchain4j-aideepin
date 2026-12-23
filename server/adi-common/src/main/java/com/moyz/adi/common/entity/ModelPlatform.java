@@ -32,10 +32,6 @@ public class ModelPlatform extends BaseEntity {
     @TableField("api_key")
     private String apiKey;
 
-    @Schema(title = "secret key, 可选 | Secret Key (Optional)")
-    @TableField("secret_key")
-    private String secretKey;
-
     @Schema(title = "是否开启代理，代理的详细配置在全局配置里，路径：adi.proxy | Enable Proxy (Proxy Config in Global Settings: adi.proxy)")
     @TableField("is_proxy_enable")
     private Boolean isProxyEnable;
@@ -43,4 +39,8 @@ public class ModelPlatform extends BaseEntity {
     @Schema(title = "平台接口是否兼容OpenAI API | Is OpenAI API Compatible")
     @TableField("is_openai_api_compatible")
     private Boolean isOpenaiApiCompatible;
+
+    @Schema(title = "凭据解密是否失败 | Whether the credential failed to decrypt")
+    @TableField(exist = false)
+    private Boolean credentialDecryptFailed;
 }

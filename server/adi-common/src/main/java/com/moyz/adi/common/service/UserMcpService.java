@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
 import com.moyz.adi.common.base.ThreadContext;
 import com.moyz.adi.common.cosntant.AdiConstant;
+import com.moyz.adi.common.credential.CredentialChangeMonitor;
 import com.moyz.adi.common.dto.UserMcpDto;
 import com.moyz.adi.common.dto.mcp.McpCommonParam;
 import com.moyz.adi.common.dto.mcp.McpCustomizedParamDefinition;
@@ -307,7 +308,12 @@ public class UserMcpService extends ServiceImpl<UserMcpMapper, UserMcp> {
                     .filter(item -> Boolean.TRUE.equals(userMcpCustomizedParam.getEncrypted()) && item.getName().equals(userMcpCustomizedParam.getName()))
                     .findFirst()
                     .ifPresent(item -> {
-                        userMcpCustomizedParam.setValue(AesUtil.decrypt(String.valueOf(userMcpCustomizedParam.getValue())));
+                        try {
+                            userMcpCustomizedParam.setValue(AesUtil.decrypt(String.valueOf(userMcpCustomizedParam.getValue())));
+                        } catch (RuntimeException ex) {
+                            CredentialChangeMonitor.notifyDecryptFailure();
+                            throw ex;
+                        }
                         userMcpCustomizedParam.setEncrypted(false);
                     });
         }

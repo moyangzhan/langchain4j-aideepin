@@ -1,10 +1,10 @@
 package com.moyz.adi.common.workflow.node.mailsender;
 
+import com.moyz.adi.common.credential.CredentialCipher;
 import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.entity.WorkflowNode;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.helper.AdiMailSender;
-import com.moyz.adi.common.util.AesUtil;
 import com.moyz.adi.common.util.SpringUtil;
 import com.moyz.adi.common.vo.CustomMailInfo;
 import com.moyz.adi.common.workflow.NodeProcessResult;
@@ -116,7 +116,7 @@ public class MailSendNode extends AbstractWfNode {
         customMailInfo.setSenderName(senderInfo.getName());
         customMailInfo.setSenderMail(senderInfo.getMail());
         String password = senderInfo.getPassword();
-        String decrypt = AesUtil.decrypt(password);
+        String decrypt = CredentialCipher.decrypt(password);
         customMailInfo.setSenderPassword(decrypt);
     }
 

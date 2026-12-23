@@ -14,13 +14,13 @@ public class BaseException extends RuntimeException {
     private Object data;
 
     public BaseException(String code, String info) {
-        super(code + ":" + info);
+        super(code + ": " + info);
         this.code = code;
         this.info = info;
     }
 
     public BaseException(ErrorEnum errorEnum, String... infoValues) {
-        super(errorEnum.getCode() + ":" + resolveMessage(errorEnum.getInfo(), infoValues));
+        super(errorEnum.getCode() + ": " + resolveMessage(errorEnum.getInfo(), infoValues));
         this.code = errorEnum.getCode();
         this.info = resolveMessage(errorEnum.getInfo(), infoValues);
     }

@@ -43,6 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import javax.sql.DataSource;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Slf4j
 @Configuration
@@ -159,11 +160,26 @@ public class BeanConfig {
         ModelPlatformService modelPlatformService = SpringUtil.getBean(ModelPlatformService.class);
         AiModel aiModel = AdiPropertiesUtil.getEmbeddingModelByProperty(adiProperties);
         if (aiModel.getPlatform().equals(AdiConstant.ModelPlatform.DASHSCOPE)) {
-            return new DashScopeEmbeddingModelService(aiModel, modelPlatformService.getByName(aiModel.getPlatform())).buildModel();
+            return buildRemoteEmbeddingModel(() -> new DashScopeEmbeddingModelService(aiModel, modelPlatformService.getByName(aiModel.getPlatform())).buildModel());
         } else if (aiModel.getPlatform().equals(AdiConstant.ModelPlatform.OPENAI)) {
-            return new OpenAiEmbeddingModelService(aiModel, modelPlatformService.getByName(aiModel.getPlatform())).buildModel();
+            return buildRemoteEmbeddingModel(() -> new OpenAiEmbeddingModelService(aiModel, modelPlatformService.getByName(aiModel.getPlatform())).buildModel());
         } else {
             throw new RuntimeException("Unsupported embedding model: " + adiProperties.getEmbeddingModel());
+        }
+    }
+
+    /**
+     * Wraps any embedding model build failure in one actionable message and stops the boot.
+     * The most common cause is a platform API key that is missing or fails to decrypt
+     * after the AES key changed; network and configuration errors surface the same way.
+     */
+    private EmbeddingModel buildRemoteEmbeddingModel(Supplier<EmbeddingModel> builder) {
+        try {
+            return builder.get();
+        } catch (RuntimeException e) {
+            throw new RuntimeException("Failed to build the embedding model, the platform API key is missing or "
+                    + "failed to decrypt. Restore the previous AES key to boot, re-encrypt credentials in the admin "
+                    + "console, or fill in the key again", e);
         }
     }
 

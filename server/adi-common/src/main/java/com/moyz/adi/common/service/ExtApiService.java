@@ -2,12 +2,19 @@ package com.moyz.adi.common.service;
 
 import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
 import com.moyz.adi.common.base.ThreadContext;
+import com.moyz.adi.common.credential.CredentialCipher;
 import com.moyz.adi.common.dto.ApiKeyResp;
 import com.moyz.adi.common.entity.*;
 import com.moyz.adi.common.entity.Character;
 import com.moyz.adi.common.enums.ExtApiResourceType;
 import com.moyz.adi.common.exception.BaseException;
-import com.moyz.adi.common.util.AesUtil;
+import com.moyz.adi.common.util.HashUtil;
+import com.moyz.adi.common.util.UuidUtil;
+
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.function.Function;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -17,14 +24,14 @@ import static com.moyz.adi.common.enums.ErrorEnum.*;
 
 /**
  * External API Key management service.
- * Supports generating, retrieving (masked), revealing, and validating API keys
- * for characters, knowledge bases, workflows, and user-level resources (draw, mcp).
+ * Supports generating, retrieving (masked), revealing, and validating API keys for characters,
+ * knowledge bases, workflows, and user-level resources (draw, mcp).
  */
 @Slf4j
 @Service
 public class ExtApiService {
 
-    private static final String KEY_PREFIX = "ext-";
+    public static final String KEY_PREFIX = "ext-";
 
     @Resource
     private CharacterService characterService;
@@ -54,8 +61,8 @@ public class ExtApiService {
     public ApiKeyResp generateApiKey(String type, String uuid) {
         ExtApiResourceType resourceType = parseTypeOrThrow(type);
         User currentUser = ThreadContext.getCurrentUser();
-        String rawKey = KEY_PREFIX + AesUtil.generateRandomKey();
-        String encryptedValue = AesUtil.encrypt(rawKey);
+        String rawKey = KEY_PREFIX + UuidUtil.createToken();
+        String encryptedValue = CredentialCipher.encryptIfNeeded(rawKey);
 
         switch (resourceType) {
             case CHARACTER -> {
@@ -64,6 +71,7 @@ public class ExtApiService {
                 characterService.lambdaUpdate()
                         .eq(Character::getId, character.getId())
                         .set(Character::getApiKey, encryptedValue)
+                        .set(Character::getApiKeyHash, apiKeyHashOf(rawKey))
                         .update();
             }
             case KNOWLEDGE -> {
@@ -72,6 +80,7 @@ public class ExtApiService {
                 knowledgeBaseService.lambdaUpdate()
                         .eq(KnowledgeBase::getId, kb.getId())
                         .set(KnowledgeBase::getApiKey, encryptedValue)
+                        .set(KnowledgeBase::getApiKeyHash, apiKeyHashOf(rawKey))
                         .update();
             }
             case WORKFLOW -> {
@@ -80,6 +89,7 @@ public class ExtApiService {
                 ChainWrappers.lambdaUpdateChain(workflowService.getBaseMapper())
                         .eq(Workflow::getId, wf.getId())
                         .set(Workflow::getApiKey, encryptedValue)
+                        .set(Workflow::getApiKeyHash, apiKeyHashOf(rawKey))
                         .update();
             }
             default -> throw new BaseException(A_PARAMS_ERROR);
@@ -103,16 +113,19 @@ public class ExtApiService {
         ExtApiResourceType resourceType = parseTypeOrThrow(type);
         User currentUser = ThreadContext.getCurrentUser();
 
-        String encryptedApiKey = resolveApiKeyNoAuth(resourceType, uuid);
         boolean canManage = checkOwnershipSilent(resourceType, uuid, currentUser);
-
-        if (StringUtils.isBlank(encryptedApiKey)) {
+        String maskedKey = switch (resourceType) {
+            case CHARACTER -> maskedDisplayOf(getCharacterOrThrow(uuid));
+            case KNOWLEDGE -> maskedDisplayOf(getKbOrThrow(uuid));
+            case WORKFLOW -> maskedDisplayOf(getWfOrThrow(uuid));
+            default -> null;
+        };
+        if (StringUtils.isBlank(maskedKey)) {
             return ApiKeyResp.builder().canManage(canManage).build();
         }
-        String rawKey = AesUtil.decrypt(encryptedApiKey);
         return ApiKeyResp.builder()
                 .rawKey(null)
-                .maskedKey(maskKey(rawKey))
+                .maskedKey(maskedKey)
                 .canManage(canManage)
                 .build();
     }
@@ -135,7 +148,7 @@ public class ExtApiService {
             throw new BaseException(A_API_KEY_NOT_FOUND);
         }
 
-        String rawKey = AesUtil.decrypt(encryptedApiKey);
+        String rawKey = CredentialCipher.decrypt(encryptedApiKey);
         return ApiKeyResp.builder()
                 .rawKey(rawKey)
                 .maskedKey(maskKey(rawKey))
@@ -144,10 +157,10 @@ public class ExtApiService {
 
     /**
      * Validate an API key from an external request.
-     * Encrypts the raw key and searches the corresponding table for a match.
+     * Decrypts stored candidate keys with the full decryption route and compares plaintexts.
      *
      * @param rawKey the API key from the request header
-     * @param type   resource type
+     * @param type resource type
      * @return ValidateResult containing the found entity uuid and the owner user
      */
     public ValidateResult validateApiKey(String rawKey, String type) {
@@ -156,34 +169,23 @@ public class ExtApiService {
             throw new BaseException(A_API_KEY_INVALID);
         }
 
-        String encryptedValue = AesUtil.encrypt(rawKey);
-
         return switch (resourceType) {
             case CHARACTER -> {
-                Character character = characterService.lambdaQuery()
-                        .eq(Character::getApiKey, encryptedValue)
-                        .eq(Character::getIsDeleted, false)
-                        .one();
+                Character character = findValidatedCharacter(rawKey);
                 if (null == character) {
                     throw new BaseException(A_API_KEY_NOT_FOUND);
                 }
                 yield new ValidateResult(character.getUuid(), requireActiveOwner(character.getUserId()));
             }
             case KNOWLEDGE -> {
-                KnowledgeBase kb = knowledgeBaseService.lambdaQuery()
-                        .eq(KnowledgeBase::getApiKey, encryptedValue)
-                        .eq(KnowledgeBase::getIsDeleted, false)
-                        .one();
+                KnowledgeBase kb = findValidatedKnowledgeBase(rawKey);
                 if (null == kb) {
                     throw new BaseException(A_API_KEY_NOT_FOUND);
                 }
                 yield new ValidateResult(kb.getUuid(), requireActiveOwner(kb.getOwnerId()));
             }
             case WORKFLOW -> {
-                Workflow wf = ChainWrappers.lambdaQueryChain(workflowService.getBaseMapper())
-                        .eq(Workflow::getApiKey, encryptedValue)
-                        .eq(Workflow::getIsDeleted, false)
-                        .one();
+                Workflow wf = findValidatedWorkflow(rawKey);
                 if (null == wf) {
                     throw new BaseException(A_API_KEY_NOT_FOUND);
                 }
@@ -203,10 +205,10 @@ public class ExtApiService {
      */
     public ApiKeyResp generateUserApiKey(String type) {
         User currentUser = ThreadContext.getCurrentUser();
-        String rawKey = KEY_PREFIX + AesUtil.generateRandomKey();
-        String encryptedValue = AesUtil.encrypt(rawKey);
+        String rawKey = KEY_PREFIX + UuidUtil.createToken();
+        String encryptedValue = CredentialCipher.encryptIfNeeded(rawKey);
 
-        userExtApiKeyService.saveOrUpdate(currentUser.getId(), type, encryptedValue);
+        userExtApiKeyService.saveOrUpdate(currentUser.getId(), type, encryptedValue, apiKeyHashOf(rawKey));
 
         log.info("User-level API key generated for type:{}, userId:{}", type, currentUser.getId());
         return ApiKeyResp.builder()
@@ -230,10 +232,10 @@ public class ExtApiService {
             return ApiKeyResp.builder().canManage(true).build();
         }
 
-        String rawKey = AesUtil.decrypt(keyRecord.getApiKey());
+        String maskedKey = maskedDisplayOf(keyRecord.getApiKey());
         return ApiKeyResp.builder()
                 .rawKey(null)
-                .maskedKey(maskKey(rawKey))
+                .maskedKey(maskedKey)
                 .canManage(true)
                 .build();
     }
@@ -253,7 +255,7 @@ public class ExtApiService {
             throw new BaseException(A_API_KEY_NOT_FOUND);
         }
 
-        String rawKey = AesUtil.decrypt(keyRecord.getApiKey());
+        String rawKey = CredentialCipher.decrypt(keyRecord.getApiKey());
         return ApiKeyResp.builder()
                 .rawKey(rawKey)
                 .maskedKey(maskKey(rawKey))
@@ -264,7 +266,7 @@ public class ExtApiService {
      * 验证用户级 API Key
      *
      * @param rawKey API Key 明文
-     * @param type   资源类型（draw, mcp）
+     * @param type 资源类型（draw, mcp）
      * @return ValidateResult
      */
     public ValidateResult validateUserApiKey(String rawKey, String type) {
@@ -272,9 +274,8 @@ public class ExtApiService {
             throw new BaseException(A_API_KEY_INVALID);
         }
 
-        String encryptedValue = AesUtil.encrypt(rawKey);
-        UserExtApiKey keyRecord = userExtApiKeyService.getByEncryptedKey(type, encryptedValue);
-
+        UserExtApiKey keyRecord = matchKeyRow(userExtApiKeyService.getByApiKeyHash(type, apiKeyHashOf(rawKey)),
+                UserExtApiKey::getApiKey, rawKey);
         if (keyRecord == null) {
             throw new BaseException(A_API_KEY_NOT_FOUND);
         }
@@ -287,7 +288,9 @@ public class ExtApiService {
     /**
      * 校验 API Key 命中的所有者账号：所有者不可用（不存在、已软删、已冻结或未激活）的一律拒绝
      * <p>
-     * Resolves the owner of a matched API key; owners that are missing, soft-deleted, frozen, or not yet activated are rejected with A_API_KEY_INVALID
+     * Resolves the owner of a matched API key.
+     * Owners that are missing, soft-deleted, frozen,
+     * or not yet activated are rejected with A_API_KEY_INVALID.
      */
     private User requireActiveOwner(Long userId) {
         User owner = userService.getById(userId);
@@ -348,15 +351,6 @@ public class ExtApiService {
         return currentUser.getId().equals(resourceUserId);
     }
 
-    private String resolveApiKeyNoAuth(ExtApiResourceType resourceType, String uuid) {
-        return switch (resourceType) {
-            case CHARACTER -> getCharacterOrThrow(uuid).getApiKey();
-            case KNOWLEDGE -> getKbOrThrow(uuid).getApiKey();
-            case WORKFLOW -> getWfOrThrow(uuid).getApiKey();
-            default -> null;
-        };
-    }
-
     private Character getCharacterOrThrow(String uuid) {
         return characterService.lambdaQuery()
                 .eq(Character::getUuid, uuid)
@@ -378,9 +372,77 @@ public class ExtApiService {
     }
 
     /**
-     * Generate masked version of the key: "ext-a3f8****f6g7"
-     * Keeps the first 8 characters (including prefix) and last 4 characters.
+     * Constant-time comparison of the incoming key against the stored value.
+     * The stored value is decrypted with the full route first.
      */
+    private boolean keyMatches(String rawKey, String storedApiKey) {
+        return MessageDigest.isEqual(rawKey.getBytes(StandardCharsets.UTF_8),
+                CredentialCipher.decrypt(storedApiKey).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * SHA-256 of the plaintext key, stored for exact-match validation lookups.
+     */
+    public static String apiKeyHashOf(String rawKey) {
+        return HashUtil.sha256(rawKey);
+    }
+
+    /**
+     * Masked display derived in memory: decrypt the stored key and keep
+     * its first 8 characters (including the "ext-" prefix) plus the last 4 characters.
+     * Null when no key is stored.
+     */
+    private String maskedDisplayOf(Character character) {
+        return maskedDisplayOf(character.getApiKey());
+    }
+
+    private String maskedDisplayOf(KnowledgeBase kb) {
+        return maskedDisplayOf(kb.getApiKey());
+    }
+
+    private String maskedDisplayOf(Workflow wf) {
+        return maskedDisplayOf(wf.getApiKey());
+    }
+
+    private String maskedDisplayOf(String storedApiKey) {
+        if (StringUtils.isBlank(storedApiKey)) {
+            return null;
+        }
+        return maskKey(CredentialCipher.decrypt(storedApiKey));
+    }
+
+    /**
+     * Exact-match lookup by api_key_hash; the match is confirmed by decrypting
+     * the stored value with the full decryption route and comparing plaintexts.
+     */
+    private Character findValidatedCharacter(String rawKey) {
+        return matchKeyRow(characterService.lambdaQuery()
+                .eq(Character::getIsDeleted, false)
+                .eq(Character::getApiKeyHash, apiKeyHashOf(rawKey))
+                .list(), Character::getApiKey, rawKey);
+    }
+
+    private KnowledgeBase findValidatedKnowledgeBase(String rawKey) {
+        return matchKeyRow(knowledgeBaseService.lambdaQuery()
+                .eq(KnowledgeBase::getIsDeleted, false)
+                .eq(KnowledgeBase::getApiKeyHash, apiKeyHashOf(rawKey))
+                .list(), KnowledgeBase::getApiKey, rawKey);
+    }
+
+    private Workflow findValidatedWorkflow(String rawKey) {
+        return matchKeyRow(workflowService.lambdaQuery()
+                .eq(Workflow::getIsDeleted, false)
+                .eq(Workflow::getApiKeyHash, apiKeyHashOf(rawKey))
+                .list(), Workflow::getApiKey, rawKey);
+    }
+
+    private <T> T matchKeyRow(List<T> rows, Function<T, String> apiKeyGetter, String rawKey) {
+        return rows.stream()
+                .filter(item -> StringUtils.isNotBlank(apiKeyGetter.apply(item)))
+                .filter(item -> keyMatches(rawKey, apiKeyGetter.apply(item)))
+                .findFirst().orElse(null);
+    }
+
     private String maskKey(String rawKey) {
         if (StringUtils.isBlank(rawKey) || rawKey.length() <= 12) {
             return "****";

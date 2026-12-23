@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
 import tools.jackson.databind.node.ObjectNode;
 import com.moyz.adi.common.base.NodeInputConfigTypeHandler;
 import com.moyz.adi.common.base.ThreadContext;
+import com.moyz.adi.common.credential.CredentialCipher;
+import com.moyz.adi.common.credential.CredentialChangeMonitor;
 import com.moyz.adi.common.dto.workflow.WfNodeDto;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.entity.Workflow;
@@ -14,7 +16,6 @@ import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.enums.WfIODataTypeEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.WorkflowNodeMapper;
-import com.moyz.adi.common.util.AesUtil;
 import com.moyz.adi.common.util.JsonUtil;
 import com.moyz.adi.common.util.MPPageUtil;
 import com.moyz.adi.common.util.UuidUtil;
@@ -192,10 +193,46 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
             MailSendNodeConfig mailSendNodeConfig = JsonUtil.fromJson(workflowNode.getNodeConfig(), MailSendNodeConfig.class);
             if (null != mailSendNodeConfig && null != mailSendNodeConfig.getSender() && null != mailSendNodeConfig.getSender().getPassword()) {
                 String password = mailSendNodeConfig.getSender().getPassword();
-                String encrypt = AesUtil.encrypt(password);
+                if (StringUtils.isBlank(password) && hasUndecryptableStoredPassword(workflowNode)) {
+                    throw new BaseException(ErrorEnum.A_CREDENTIAL_DECRYPT_FAILED_REFILL);
+                }
+                String encrypt = CredentialCipher.encryptIfNeeded(password);
                 mailSendNodeConfig.getSender().setPassword(encrypt);
                 workflowNode.setNodeConfig((ObjectNode) JsonUtil.classToJsonNode(mailSendNodeConfig));
             }
+        }
+    }
+
+    /**
+     * True when the stored row for this node carries a mail password that fails to decrypt
+     * under the active key; saving a blank password would erase it.
+     */
+    private boolean hasUndecryptableStoredPassword(WorkflowNode incoming) {
+        if (null == incoming.getId() || null == incoming.getWorkflowId()) {
+            return false;
+        }
+        WorkflowNode stored = ChainWrappers.lambdaQueryChain(baseMapper)
+                .eq(WorkflowNode::getId, incoming.getId())
+                .eq(WorkflowNode::getWorkflowId, incoming.getWorkflowId())
+                .eq(WorkflowNode::getIsDeleted, false)
+                .last("limit 1")
+                .one();
+        if (null == stored || null == stored.getNodeConfig()) {
+            return false;
+        }
+        MailSendNodeConfig storedConfig = JsonUtil.fromJson(stored.getNodeConfig(), MailSendNodeConfig.class);
+        if (null == storedConfig || null == storedConfig.getSender()) {
+            return false;
+        }
+        String storedPassword = storedConfig.getSender().getPassword();
+        if (StringUtils.isBlank(storedPassword)) {
+            return false;
+        }
+        try {
+            CredentialCipher.decrypt(storedPassword);
+            return false;
+        } catch (Exception e) {
+            return true;
         }
     }
 
@@ -220,11 +257,12 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
                 String password = mailSendNodeConfig.getSender().getPassword();
                 if (StringUtils.isNotBlank(password)) {
                     try {
-                        String decrypt = AesUtil.decrypt(password);
+                        String decrypt = CredentialCipher.decrypt(password);
                         mailSendNodeConfig.getSender().setPassword(decrypt);
                     } catch (Exception e) {
                         log.warn("Mail password is not decryptable, keep the stored value, uuid:{}",
                                 workflowNode.getUuid(), e);
+                        CredentialChangeMonitor.notifyDecryptFailure();
                     }
                 }
                 workflowNode.setNodeConfig((ObjectNode) JsonUtil.classToJsonNode(mailSendNodeConfig));

@@ -3,6 +3,7 @@ package com.moyz.adi.chat.controller;
 import com.aliyun.core.utils.StringUtils;
 import tools.jackson.databind.JsonNode;
 import com.moyz.adi.common.cosntant.AdiConstant;
+import com.moyz.adi.common.credential.CredentialChangeMonitor;
 import com.moyz.adi.common.entity.AiModel;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.service.AiModelService;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static com.moyz.adi.common.enums.ErrorEnum.*;
 
@@ -32,6 +34,19 @@ public class SysConfigController {
 
     @Resource
     private AiModelService aiModelService;
+
+    @Resource
+    private CredentialChangeMonitor credentialChangeMonitor;
+
+    /**
+     * Logged-in users only: tells whether any stored credential fails to decrypt.
+     * It carries no detail about which platform or config row is affected;
+     * the named inventory lives in the admin console.
+     */
+    @GetMapping("/credential-abnormal")
+    public Map<String, Boolean> credentialAbnormal() {
+        return Map.of("abnormal", !credentialChangeMonitor.getDetectedItems().isEmpty());
+    }
 
     @GetMapping(value = "/public/info")
     public SysConfigResp info() {
