@@ -66,6 +66,14 @@ const routes: Array<RouteRecordRaw> = [
         },
         component: () => import('@/views/system/ratelimit/index.vue'),
       },
+      {
+        path: 'credential',
+        name: 'credentialReencrypt',
+        meta: {
+          title: 'route.credentialReencrypt',
+        },
+        component: () => import('@/views/system/credential/index.vue'),
+      },
     ],
   },
 ]

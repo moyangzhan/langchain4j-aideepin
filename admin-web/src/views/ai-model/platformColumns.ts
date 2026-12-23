@@ -1,3 +1,5 @@
+import { NTag } from 'naive-ui'
+import { h } from 'vue'
 import { BasicColumn } from '@/components/Table'
 import { useI18n } from '@/locales'
 
@@ -7,7 +9,7 @@ export interface AiPlatformData {
   title: string
   baseUrl: string
   apiKey: string
-  secretKey: string
+  credentialDecryptFailed?: boolean
   isProxyEnable: boolean
   isOpenaiApiCompatible: boolean
   createTime: string
@@ -35,15 +37,16 @@ export function getColumns(): BasicColumn<AiPlatformData>[] {
       key: 'apiKey',
       width: 100,
       render(row) {
+        if (row.credentialDecryptFailed) {
+          return h(
+            NTag,
+            { size: 'small', type: 'error' },
+            {
+              default: () => t('constants.decryptFailed'),
+            }
+          )
+        }
         return row.apiKey ? t('constants.configured') : t('constants.notConfigured')
-      },
-    },
-    {
-      title: t('columns.secretKey'),
-      key: 'secretKey',
-      width: 100,
-      render(row) {
-        return row.secretKey ? t('constants.configured') : '-'
       },
     },
     {

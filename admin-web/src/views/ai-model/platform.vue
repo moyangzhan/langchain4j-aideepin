@@ -61,14 +61,6 @@
             show-password-on="click"
           />
         </n-form-item>
-        <n-form-item :label="t('model.secretKey')" path="secretKey">
-          <n-input
-            :placeholder="t('model.secretKey')"
-            v-model:value="editFormParams.secretKey"
-            type="password"
-            show-password-on="click"
-          />
-        </n-form-item>
         <n-form-item
           :label="t('model.enableProxy')"
           path="isProxyEnable"
@@ -135,7 +127,6 @@
     title: '',
     baseUrl: '',
     apiKey: '',
-    secretKey: '',
     isProxyEnable: false,
     isOpenaiApiCompatible: false,
     remark: '',

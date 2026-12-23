@@ -1,6 +1,9 @@
 <template>
   <n-grid cols="2 s:2 m:2 l:3 xl:3 2xl:3" responsive="screen">
     <n-grid-item>
+      <n-alert v-if="decryptFailed" type="warning" :bordered="true" class="mb-3">
+        {{ t('system.ossDecryptFailedHint') }}
+      </n-alert>
       <n-form :label-width="80" :model="formValue" :rules="rules" ref="formRef">
         <n-form-item :label="t('system.accessKeyId')" path="accessKeyId">
           <n-input v-model:value="formValue.access_key_id" />
@@ -55,11 +58,21 @@
     endpoint: '',
   })
 
+  const decryptFailed = ref(false)
+
   async function loadData() {
-    const { data: records } = await api.search({ keyword: 'storage_location_ali_oss' }, 1, 10)
-    records.forEach((element) => {
+    decryptFailed.value = false
+    const { data } = await api.search({ keyword: 'storage_location_ali_oss' }, 1, 10)
+    data.records.forEach((element) => {
       const val = element.value
       if (element.name === 'storage_location_ali_oss') {
+        if (element.credentialDecryptFailed) {
+          decryptFailed.value = true
+          return
+        }
+        if (!val) {
+          return
+        }
         const jsonVal = JSON.parse(val)
         formValue.value = jsonVal
       }

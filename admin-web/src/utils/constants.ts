@@ -183,16 +183,16 @@ export const MODEL_RESPONSE_FORMAT_TYPES = [
 export function getMcpTransportType() {
   return [
     {
-      label: t('constants.sse'),
-      value: 'sse',
-    },
-    {
       label: t('constants.streamableHttp'),
       value: 'streamable_http',
     },
     {
       label: t('constants.stdio'),
       value: 'stdio',
+    },
+    {
+      label: t('constants.sse'),
+      value: 'sse',
     },
   ]
 }

@@ -55,6 +55,7 @@
             'fluid-header': fixedHeader === 'static',
           }"
         >
+          <CredentialBanner />
           <TabsView v-if="isMultiTabs" v-model:collapsed="collapsed" />
           <div
             class="main-view"
@@ -84,6 +85,7 @@
   import { MainView } from './components/Main'
   import { AsideMenu } from './components/Menu'
   import { PageHeader } from './components/Header'
+  import CredentialBanner from './components/CredentialBanner.vue'
   import { useProjectSetting } from '@/hooks/setting/useProjectSetting'
   import { useDesignSetting } from '@/hooks/setting/useDesignSetting'
   import { useRoute } from 'vue-router'

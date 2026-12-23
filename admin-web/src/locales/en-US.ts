@@ -144,7 +144,6 @@ export default {
     platformBaseUrl: 'Base URL',
     platformBaseUrlPlaceholder: 'Enter base URL',
     apiKey: 'Api Key',
-    secretKey: 'Secret Key',
     enableProxy: 'Enable Proxy',
     proxyFeedback: 'Detailed proxy configuration is stored in the project configuration files',
     openaiCompatible: 'OpenAI API Compatible',
@@ -327,6 +326,8 @@ export default {
     bucketName: 'Bucket Name',
     endpoint: 'Endpoint',
     saveOssConfig: 'Save OSS Configuration',
+    ossDecryptFailedHint:
+      'The credentials of this configuration fail to decrypt (the AES key may have been changed). Fill it in again, or restore in one pass with the previous key under System Settings -> Credential Re-encryption.',
     settingFailed: 'Setting failed',
     // Quota
     tokenQuota: 'TOKEN Quota',
@@ -527,6 +528,7 @@ export default {
     // Configured status
     configured: 'Configured',
     notConfigured: 'Not Configured',
+    decryptFailed: 'Decrypt Failed',
   },
   columns: {
     // Common columns
@@ -565,7 +567,6 @@ export default {
     // Platform columns
     baseUrl: 'Base URL',
     apiKey: 'API Key',
-    secretKey: 'Secret Key',
     isProxyEnable: 'Proxy Enabled',
     isOpenaiApiCompatible: 'OpenAI API Compatible',
     // Character columns
@@ -640,6 +641,7 @@ export default {
     mcpServers: 'MCP Management',
     systemSettings: 'System Settings',
     storageConfig: 'Storage Configuration',
+    credentialReencrypt: 'Credential Re-encryption',
     asrConfig: 'ASR (Speech Recognition)',
     ttsConfig: 'TTS (Speech Synthesis)',
     quotaConfig: 'Quota Configuration',
@@ -652,6 +654,7 @@ export default {
     fileCleanup: 'File Cleanup',
     fileCleanupList: 'File List',
     fileGcConfig: 'Cleanup Settings',
+    sysLog: 'System Log',
   },
   fileCleanup: {
     intro:
@@ -681,5 +684,70 @@ export default {
     modelNamePlaceholder: 'Enter model name',
     modelPlatformPlaceholder: 'Enter model platform',
     sourceTypePlaceholder: 'Select source type',
+  },
+  sysLog: {
+    scene: 'Scene',
+    recordTime: 'Recorded at',
+    scenePlaceholder: 'Select scene',
+    sceneStartup: 'Service Startup',
+    sceneCredentialReencrypt: 'Credential Re-encryption',
+    sceneSysConfig: 'System Config',
+    sceneSysConfigAll: 'System Config: All',
+    operator: 'Operator',
+    operatorPlaceholder: 'Enter operator name',
+    operatorSystem: 'System',
+    operatorUnspecified: 'Unspecified',
+    duration: 'Duration',
+    remark: 'Remark',
+    beforeValue: 'Before',
+    afterValue: 'After',
+  },
+  credential: {
+    reencryptHint:
+      'After the AES key (ADI_ENCRYPT_AES_KEY in the deployment config) is changed and the server restarts, existing credentials can no longer be decrypted and must be re-encrypted:',
+    reencryptHintPoint1:
+      'The system decrypts existing encrypted credentials with the previous AES key, then re-encrypts them under the active AES key and stores them',
+    reencryptHintPoint2:
+      'Only values the old key can open are rewritten, so the sweep is safe to repeat',
+    pageTitle: 'Credential Re-encryption',
+    oldKeyLabel: 'Previous AES Key',
+    oldKeyPlaceholder: 'Enter the previous 16-char key',
+    previewButton: 'Preview scope',
+    runningButton: 'Executing',
+    invalidTitle: 'The following credentials fail to decrypt (the AES key may have been changed):',
+    resultTitle:
+      'Re-encryption finished, rewrote {total}, skipped {skipped}, failed {failed}, details:',
+    resultPlatforms: 'Model platforms',
+    resultSysConfigs: 'System configurations',
+    resultMailPasswords: 'Workflow mail node passwords',
+    resultMcpParams: 'MCP parameters',
+    resultExtApiKeys: 'External API keys',
+    resultTail:
+      'A server restart is recommended so in-memory model services and config caches refresh.',
+    bannerTitle: 'AES key may have changed',
+    bannerDesc:
+      'The following credentials cannot be decrypted with the active AES key. Go to System Settings -> Credential Re-encryption and run the re-encryption to rewrite the ciphertext still encrypted with the old key. You can also refill the credential on its own page.',
+    goReencrypt: 'Go to System Settings -> Credential Re-encryption',
+    invalidStorageOss: 'Storage (Alibaba Cloud OSS)',
+    invalidGoogleSearch: 'Search (Google)',
+    invalidMailPassword: 'Workflow mail node passwords',
+    invalidMcpPresetParams: 'MCP preset parameters',
+    invalidMcpParams: 'MCP user parameters',
+    invalidExtApiKey: 'External API keys',
+    step1Title: 'Start the service with the new key',
+    step1Desc: 'Change ADI_ENCRYPT_AES_KEY in the deployment config and restart',
+    step2Title: 'Preview scope',
+    step2Desc:
+      'Enter the previous key on this page, run the re-encryption and wait for it to finish',
+    step3Title: 'Restart the service',
+    step3Desc: 'Restart the server once so in-memory model services and config caches refresh',
+    modalTitle: 'Confirm re-encryption',
+    scopeTitle: 'Credentials the re-encryption will rewrite (ciphertext only):',
+    scopeEmpty:
+      'No credentials could be decrypted with this key — everything may already be re-encrypted, or the key is not the one previously used.',
+    confirmButton: 'Re-encrypt',
+    finishToast: 'Finished',
+    failedHint:
+      'Failed items are never deleted or modified — the data is still there. Common causes: the value was saved with the new key before (normal; re-running the sweep will count it as skipped), or it decrypts under neither key (for example after several key changes). Verify the affected scenarios for real — pick a model in chat, search a knowledge base, send mail from a workflow, connect MCP, call the external API — and re-fill any broken value on its page to restore it.',
   },
 }
