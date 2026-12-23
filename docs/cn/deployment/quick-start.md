@@ -110,6 +110,8 @@ UPDATE adi_model_platform SET api_key = 'my_siliconflow_api_key' WHERE name = 's
 UPDATE adi_model_platform SET base_url = 'my_ollama_base_url' WHERE name = 'ollama';
 ```
 
+注意：这样写入的 Key 保持明文——加密发生在服务端代码的保存入口，SQL 直写不经过它；在管理端重新保存一次即可加密。SQL 直写的值需重启才生效。
+
 再启用需要的模型：
 
 ```sql

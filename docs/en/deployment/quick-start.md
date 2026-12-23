@@ -110,6 +110,8 @@ UPDATE adi_model_platform SET api_key = 'my_siliconflow_api_key' WHERE name = 's
 UPDATE adi_model_platform SET base_url = 'my_ollama_base_url' WHERE name = 'ollama';
 ```
 
+Note: keys written this way stay plaintext — encryption happens at the server-side save entries, which SQL writes bypass; re-saving once in the admin console encrypts them. A restart is required for the SQL-written values to take effect.
+
 Then enable the models you need:
 
 ```sql

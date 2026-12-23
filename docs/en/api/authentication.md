@@ -32,7 +32,7 @@ In the dialog you can generate / regenerate the key, view the mask (`ext-a3f8***
 Send the key **as-is in the `Authorization` header, with no `Bearer` prefix**:
 
 ```http
-Authorization: ext-xxxxxxxxxxxxxxxx
+Authorization: ext-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 Open API calls do not use the login token; their auth is independent from other endpoints.

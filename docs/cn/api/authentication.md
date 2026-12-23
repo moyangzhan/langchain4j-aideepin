@@ -32,7 +32,7 @@
 请求头 `Authorization` 直接携带 Key **原文，无 `Bearer` 前缀**：
 
 ```http
-Authorization: ext-xxxxxxxxxxxxxxxx
+Authorization: ext-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 开放 API 不走登录 Token，与其他接口的鉴权相互独立。

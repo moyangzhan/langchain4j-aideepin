@@ -124,8 +124,8 @@ LLM 生成回答（流式输出）
 ```
 
 **索引类型**：
-- **向量索引**：将文本转为向量，通过语义相似度检索。使用 pgvector 存储
-- **图谱索引**：从文档中提取实体和关系，构建知识图谱。使用 Apache AGE 存储
+- **向量索引**：将文本转为向量，通过语义相似度检索。存储由 `adi.vector-database` 配置：`pgvector`（默认）或 `neo4j`
+- **图谱索引**：从文档中提取实体和关系，构建知识图谱。存储由 `adi.graph-database` 配置：`apache-age`（默认）或 `neo4j`
 - **混合检索**：同时使用向量和图谱检索，综合排序
 
 **知识库配置**：
@@ -164,17 +164,23 @@ LLM 生成回答（流式输出）
 
 MCP 是一种标准化的外部工具接入协议，允许 AI 在对话中调用外部服务。
 
-**支持的传输方式**：
-- SSE（Server-Sent Events）
+**支持的传输方式**（`transport_type`）：
+- Streamable HTTP
 - Stdio（标准输入输出）
+- SSE（Server-Sent Events）——已废弃：MCP 规范自 2025-03-26 起由 Streamable HTTP 取代，langchain4j 也已移除独立实现；本项目的 `sse` 类型实际以 Streamable HTTP 的兼容模式连接，仅为旧服务保留
+
+**支持的安装类型**（`install_type`，即 MCP 服务的部署方式）：
 - Docker 容器
+- 本地进程
 - 远程服务
 - WASM（WebAssembly）
 
 **使用方式**：
 - 管理员配置 MCP 服务及其参数
-- 用户在对话中启用 MCP 服务
+- 用户为角色绑定 MCP 服务
 - AI 根据需要自动调用 MCP 工具
+
+**参数加密**：用户在 MCP 服务上填写的自定义参数值，由参数定义的 `require_encrypt` 决定是否加密存储（见「凭据加密」一节）；未标记 `require_encrypt` 的参数值以明文保存。
 
 ### 2.5 图像生成
 
@@ -214,12 +220,12 @@ MCP 是一种标准化的外部工具接入协议，允许 AI 在对话中调用
 ```
 
 **交互关系**：
-- **对话 ↔ 知识库**：对话可关联知识库，通过 RAG 增强回答质量
-- **对话 ↔ MCP**：对话中可调用 MCP 外部工具
+- **角色 ↔ 知识库**：角色可关联知识库（kb_ids），通过 RAG 增强回答质量
+- **角色 ↔ MCP**：角色可绑定 MCP 服务（mcp_ids），对话中调用外部工具
 - **工作流 ↔ 知识库**：工作流节点可检索知识库
-- **工作流 ↔ MCP**：工作流节点可调用 MCP 服务
+- **工作流 ↔ MCP**：工作流的 Agent 节点可调用 MCP 服务——面板里的「启用 MCP 工具」开关（默认开）控制是否挂载，可用的服务来自该节点引用的角色所启用的 MCP 服务
 - **工作流 ↔ 文生图**：工作流包含图像生成节点
-- **工作流 ↔ 对话**：工作流节点可调用 LLM 生成回答
+- **工作流 ↔ 角色**：工作流的 Agent 节点可引用角色生成回答
 
 ## 4. 用户与权限
 
@@ -233,7 +239,7 @@ MCP 是一种标准化的外部工具接入协议，允许 AI 在对话中调用
 - 图像生成数量限制
 
 **隐私控制**：
-- 对话、知识库、工作流、图片均可设为公开或私有
+- 知识库、工作流、图片可设为公开或私有
 - 公开内容可被其他用户查看和使用
 
 ## 5. 管理端功能
@@ -242,12 +248,50 @@ MCP 是一种标准化的外部工具接入协议，允许 AI 在对话中调用
 |------|------|
 | 仪表盘 | 系统概览与监控 |
 | 用户管理 | 创建、编辑用户，设置配额 |
-| 对话管理 | 查看所有用户对话，管理预设对话模板 |
+| 角色管理 | 管理所有用户角色和预设角色 |
 | 知识库管理 | 查看和管理所有知识库 |
 | 模型管理 | 配置模型平台和 AI 模型 |
 | MCP 管理 | 配置 MCP 服务 |
 | 工作流管理 | 管理工作流组件 |
 | 系统设置 | 存储配置、TTS/ASR 配置、配额配置、速率限制 |
+| 系统日志 | 启动记录、凭据重加密与系统配置变更记录（`adi_system_log`） |
+
+## 6. 凭据加密
+
+存入数据库的凭据统一加密存储，密文带 `enc:v1:` 前缀，由 `CredentialCipher` 在 service 层完成加解密（不挂 MyBatis TypeHandler）。密钥来自环境变量 `ADI_ENCRYPT_AES_KEY`（`application.yml` 的 `adi.encrypt.aes-key`），必须是 16 字节；空值、占位值或长度不对会在启动时被拒绝。
+
+**加密的数据**：
+
+| 数据 | 位置 | 机制 |
+|------|------|------|
+| 模型平台的 API Key | `adi_model_platform.api_key` | 列级，经 `ModelPlatformService` 读写时加解密 |
+| 阿里云 OSS 凭据 | `adi_sys_config` 的 `storage_location_ali_oss` 行 | 行级，按行名加解密，经 `SysConfigService` 的各出入口处理 |
+| Google 搜索 Key | `adi_sys_config` 的 `google_setting` 行 | 同上 |
+| 工作流邮件节点密码 | `workflow_node.node_config` | 新写入带前缀，历史裸密文由 `decrypt` 的 v0 试解兼容；经 `WorkflowNodeService` 加解密 |
+| 外部 API Key（角色 / 知识库 / 工作流 / 用户级） | 各自表的 `api_key` 列 | 列级，经 `ExtApiService` 加解密；新写入带 `enc:v1:` 前缀，存量裸密文由 `decrypt` 全路由兼容；外部调用验证按 `api_key_hash`（明文 Key 的 SHA-256）等值命中行，再解密比对（全路由），兼容存量裸密文与带前缀两种形态。该列之前写入的存量行由升级 runner（启动时设置环境变量 `ADI_UPGRADE_API_KEY_HASH_BACKFILL=true`）一次性从解密明文回填；回填完成前，这些 Key 验证失败 |
+| MCP 参数（用户级） | `adi_user_mcp.mcp_customized_params` | 字段级，沿用 `AesUtil` 裸密文、不带前缀，以 `encrypted` 布尔判断 |
+| MCP 预设参数 | `adi_mcp.preset_params` | 字段级，管理员保存时按 `require_encrypt` 用 `AesUtil` 加密，以 `encrypted` 布尔判断 |
+
+**MCP 参数的字段级约定**：`adi_user_mcp.mcp_customized_params` 是 jsonb 数组，只有 `value` 加密，`name` 和 `encrypted` 标记保持明文；是否加密由参数定义的 `require_encrypt` 决定（定义只有管理员能改），「是不是密文」以 `encrypted` 布尔回答，不用前缀判断。
+
+**边界**：
+
+- **写入点**：加密发生在各自 service 的保存入口，凡是走代码写入都会加密，SQL 直写是唯一绕过的方式——
+  - 平台 Key、OSS 凭据、Google 搜索 Key 经 `ModelPlatformService`/`SysConfigService` 的保存入口加密（管理端是当前的调用方），SQL 直写的值保持明文，在管理端重新保存一次即加密；
+  - 外部 API Key、MCP 参数、工作流邮件节点密码在用户保存时就已加密，不经管理端。
+- **历史明文**：升级前已在库里的明文（含未标 `require_encrypt` 的 MCP 参数）保持明文，功能不受影响。
+- **读取规则**：解密路由按凭据所在的存储位置区分。邮件节点密码的存量值一般为密文，走 `decrypt`（强制解密）：有前缀按 v1 解密，无前缀按 v0（裸 AesUtil）试解、解不开当明文；平台 Key 与 sys_config 的无前缀值恒为明文，走 `decryptIfPrefixed`：只有带前缀才解密，否则原样返回；MCP 参数例外，以 `encrypted` 布尔判断。历史值无需迁移。后续新版本（如 enc:v2）在 `decrypt` 的 switch 加一个 `case` 即可（`default` 是 v0 旧路由）；前缀匹配按 `enc:v\d+:` 通配，`encryptIfNeeded` 与 `decryptIfPrefixed` 不用逐版本改。
+- **对后来者**：新增读写平台 Key 的代码必须走 `ModelPlatformService` 的加解密入口（新增/编辑走 `addOne`/`edit`，通用 `save()` 不加密），不要绕过 service 直接操作 mapper。
+
+**解密失败的降级**：AES Key 换过之后，旧 Key 加密的值解不开。读路径不因此抛异常、启动不失败，改为显式降级——
+
+- **模型平台 Key** 解密失败：该行 Key 置空并打上 `credentialDecryptFailed` 瞬时标志（DB 原值不动），相关平台视为不可用，ERROR 日志给出原因与修复指引；
+- **sys_config 两行**解密失败：值置空 + ERROR 日志，OSS 存储与 Google 搜索降级（OSS 配置行缺失或为空时初始化直接跳过，不再抛异常）；
+- **远端 embedding** 平台的 Key 不可用时启动停止并给出明确报错：恢复旧 Key 启动 → 管理端重加密 → 再换新 Key；
+- **提示链路**：管理端内容区顶部展示解密失败清单（`GET /admin/credential/invalid`，读取 Redis 缓存的探测结果，覆盖六个存储位置：模型平台 Key、两行 sys_config、邮件节点密码、MCP 预设参数、用户 MCP 参数、四处外部 API Key），平台列表的 Key 列三态（已配置 / 未配置 / 解密失败），存储配置页的 OSS 配置区在解密失败时给出重填或重加密提示；用户端顶部提示「系统加密配置可能已变更，部分功能暂时无法使用。请联系管理员处理」，数据来自登录态接口 `GET /sys/config/credential-abnormal`（布尔，不含明细，同源缓存）；OSS 不可用（未配置、配置无效或调用失败）时抛 `C_OSS_UNAVAILABLE`，前端文案指向联系管理员。
+- **凭据变更检测的触发**：启动、日常读写和凭据保存都不探测；任一凭据解密失败时在 Redis 全局失败计数 `credential:decrypt:fail-count`（TTL 1 天）加 1，累计达到 3 次时清零计数并触发一次全量检测——`credential:change:checking` 互斥锁（5 分钟）保证多实例只有一个节点执行，结果写入 `credential:change:result`（TTL 1 天）。状态端点只读该缓存，缓存缺失时返回空清单；凭据重加密完成后清零计数并立即重探一次。
+
+**凭据重加密**：管理端「系统设置 → 凭据重加密」页把六个存储位置（平台 Key、两行 sys_config、邮件节点密码、MCP 预设参数与用户参数、四处外部 API Key）的存量密文按旧 Key 解密、按当前 Key 重写（`POST /admin/credential/reencrypt`）。规则是逐行「旧 Key 解密成功才重写、失败跳过」，因此幂等可重跑；重加密不保护重加密前的备份。推荐顺序：部署侧换 Key → 重启（启动必定成功，未重加密项降级）→ 管理端输入旧 Key 一键重加密 → 重启。重加密会把外部 API Key 重写为带前缀形态（存量裸密文一并转换）。每次重加密会写入系统日志表 `adi_system_log`（scene 为 `credential_reencrypt`，remark 记录各类计数）；sys_config 编辑等系统级操作也记录在该表，before/after 存数据库层的值（加密行即密文）。服务每次启动还会每个实例写入一行 `system_startup`（remark 记录实例 IP 与启动耗时），管理员可在管理端「系统日志」页查看。
 
 ---
 

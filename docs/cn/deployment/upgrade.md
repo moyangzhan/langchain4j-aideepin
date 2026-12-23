@@ -24,6 +24,9 @@
 
 2. Docker 部署建议同时更新 `.env` 中的 `IMAGE_VERSION`：镜像按该值打标签，逐版本递增可保留旧版本镜像
 3. 裸机部署确认 JDK 已升级到 21+：自本版本起服务端按 Java 21 编译，构建与运行均需 JDK 21+，旧 JDK 无法启动新 JAR（Docker 部署的镜像自带 JRE 21，不受影响）
+4. **检查 AES Key（自 v3.35.0 起）**：若 `.env` 中的 `ADI_ENCRYPT_AES_KEY` 还是模板占位值 `your-16-char-key`，或裸机部署从未设置该变量、仍在用 `application.yml` 内置的默认 Key（`Ap9da0CopbjiKGc1`），必须先改为自己的 16 位 Key 再升级——新版本会拒绝这两类占位值启动。升级后如管理端顶部出现「凭据解密失败」提示（说明此前有数据是用旧 Key 加密的），到「系统设置 → 凭据重加密」输入旧 Key 一键恢复
+5. **仅 neo4j 向量库（从 v3.30.0 之前的版本升级，即分段重构、013_segment_refactor.sql 之前）**：启用一次性开关 `adi.upgrade.segment-neo4j-backfill: true`（docker 部署：将 `.env` 末尾升级专用区块中的 `ADI_UPGRADE_SEGMENT_NEO4J_BACKFILL` 设为 true；裸机部署：设置环境变量 `ADI_UPGRADE_SEGMENT_NEO4J_BACKFILL=true`（优先于配置文件，也是检出目标版本前唯一可行的方式），检出后再将 `application-backfill.yml` 中对应开关改为 true 并重新构建），启动时会把仍存在 neo4j 向量节点里的分段内容回填进 `adi_document_segment` 表——SQL 迁移够不到 neo4j 数据。开关默认关闭；新装部署和 pgvector 部署无需启用。跨多次重启保留开关，直到某次启动不再输出任何 `Segment neo4j backfill for kb ...` 日志（已回填完的知识库不会再输出），再将开关设回 false；最终可在 neo4j 执行 `MATCH (n) WHERE n.text IS NOT NULL AND n.text <> '' RETURN count(n)` 验证返回 0
+6. **使用了外部 API Key 的部署（仅从 v3.34.0 及更早版本升级到 v3.35.0+ 时）**：升级前必须启用一次性开关 `adi.upgrade.api-key-hash-backfill: true`（docker 部署：将 `.env` 末尾升级专用区块中的 `ADI_UPGRADE_API_KEY_HASH_BACKFILL` 设为 true；裸机部署：设置环境变量 `ADI_UPGRADE_API_KEY_HASH_BACKFILL=true`（优先于配置文件，也是检出目标版本前唯一可行的方式），检出后再将 `application-backfill.yml` 中对应开关改为 true 并重新构建）——启动时为已有 Key 回填 `api_key_hash` 列（明文 Key 的 SHA-256），取自解密后的明文（SQL 无法完成，AES Key 不会进入 SQL 脚本）；回填完成后外部 Key 才能通过验证，未回填的存量 Key 一律验证失败。开关默认关闭；没有外部 API Key 的部署无需启用。跨重启保留开关，直到启动日志报告回填 0 行后设回 false
 
 ## 3. 执行升级
 

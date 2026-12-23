@@ -40,8 +40,7 @@ VALUES ('newai', 'NewAI', 'https://api.newai.com/v1', 'your-api-key', 'NewAI mod
 | `name` | varchar(45) | 平台唯一标识，如 `openai`、`dashscope`、`ollama`。**必须与代码中 `AdiConstant.ModelPlatform` 的常量值一致** |
 | `title` | varchar(45) | 显示名称，如 `OpenAI`、`DeepSeek` |
 | `base_url` | varchar(250) | API 请求基础地址，如 `https://api.openai.com/v1` |
-| `api_key` | varchar(100) | API 密钥 |
-| `secret_key` | varchar(100) | 已废弃，仅做兼容保留 |
+| `api_key` | varchar(500) | API 密钥。经服务端代码保存时带 `enc:v1:` 前缀加密入库（管理端是当前的写入口）；直接 SQL 写入的值保持明文，在管理端重新保存一次即加密 |
 | `remark` | varchar(1000) | 备注说明 |
 | `is_proxy_enable` | boolean | 是否通过代理访问（代理配置在 `application.yml` 的 `adi.proxy` 中） |
 | `is_openai_api_compatible` | boolean | **关键字段**：是否兼容 OpenAI API 格式。设为 `true` 后，对话(text/vision)类型模型将自动使用 `OpenAiCompatibleLLMService` 加载，无需编写代码 |

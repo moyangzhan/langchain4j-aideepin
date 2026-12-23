@@ -2,7 +2,7 @@
 
 > [← User Guide](../index.md) · [简体中文](../../../cn/guide/admin/admin.md)
 
-The admin console (admin-web) is for system administrators, deployed separately from the user web; sign in with an admin account. Eighteen pages across ten top-level menus: dashboard, users, model platforms, models, characters, preset characters, knowledge bases, MCP, workflow orchestration (components + flows), token monitoring, system settings (storage / ASR / TTS / quota / rate limits), and file cleanup (file list / cleanup settings).
+The admin console (admin-web) is for system administrators, deployed separately from the user web; sign in with an admin account. Twenty pages across eleven top-level menus: dashboard, users, model platforms, models, characters, preset characters, knowledge bases, MCP, workflow orchestration (components + flows), token monitoring, system settings (storage / ASR / TTS / quota / rate limits / credential re-encryption), file cleanup (file list / cleanup settings), and system log.
 
 ## Dashboard
 
@@ -144,6 +144,19 @@ Source types: unknown, character chat, KB Q&A, KB indexing, workflow node, agent
 | **TTS** | Banner (translated): "Synthesizer side — 1. Client: use the client's (e.g. browser) TTS, ignoring model/platform parameters, free. 2. Server: server-side synthesis via LLMs such as cosyvoice-v2, usually paid."; pick the side + TTS model |
 | **Quota configuration** | Note: "**changes take effect within 10 minutes**". Four dimensions: tokens (daily/monthly max), requests (daily/monthly count), images (daily/monthly count), chat (daily/monthly questions) |
 | **Rate limits** | Note: "changes take effect within 10 minutes". Text requests and image generation each set "requests + time window (minutes)" |
+| **Credential Re-encryption** | After an AES key change, decrypts credentials stored with the previous key and re-encrypts them with the active one — see "Credential Re-encryption" below |
+
+## Credential Re-encryption
+
+Server-side credentials are encrypted with an AES key (`ADI_ENCRYPT_AES_KEY` in the deployment config). After the key is changed and the server restarts, credentials encrypted with the old key fail to decrypt: three failed decryptions across any surface trigger a full probe; every admin page shows a red banner at the top listing the affected items (model platform keys, system configurations, workflow mail node passwords, MCP preset parameters, user MCP parameters, external API keys), the platform list marks affected keys as "Decrypt Failed", the OSS section of the storage settings page flags the failure, and the user side shows a notice ("The system encryption configuration may have changed and some features are temporarily unavailable. Please contact your administrator."). Until the banner clears, do not save an affected row after editing other fields: for platform keys, system configurations and workflow mail node passwords, saving an undecryptable credential as blank is rejected with an error that asks you to refill it or run the re-encryption; external API keys and MCP parameters have no such guard — their decryption failure surfaces as errors when the feature runs.
+
+Re-encryption takes three steps (mirrored by the step bar on the feature page):
+
+1. **Start the service with the new key**: change `ADI_ENCRYPT_AES_KEY` in the deployment config and restart — boot always succeeds, items not yet re-encrypted fail to decrypt, and every admin page shows a red banner;
+2. **Preview scope**: open System Settings → Credential Re-encryption, enter the previous key, click "Preview scope", confirm in the dialog and wait for it to finish — the system rewrites, item by item, every credential the old key can open; repeating the sweep is safe; the banner disappears when it finishes;
+3. **Restart the service**: restart the server once so in-memory model services and config caches refresh.
+
+Note: the previous key must be exact — a wrong key may rewrite individual values incorrectly. Re-encryption does not protect backups taken before it. In one scenario (the remote embedding platform's key failing to decrypt) the server cannot start; restore the previous key to boot, run the re-encryption, then switch to the new key.
 
 ## File Cleanup
 
@@ -161,6 +174,12 @@ Table: file name, type, size, owner, create time, preview (images are directly v
 
 - Shared: the candidate judgment is the same source (appearing in the list means the reference check passed); files inside the protection period never enter any deletion path; every delete re-verifies references at execution time and only proceeds when none remain.
 - Different: trigger (scheduled job automatically vs an admin operating the menu), who confirms (system judgment vs human spot check), timing (mark first, physically delete after one month vs physical deletion immediately once verified), reversibility (recoverable while marked vs final once deleted), switch (automatic cleanup requires the switch on; the manual menu is always available).
+
+## System Log
+
+Shows the append-only rows of the system log table `adi_sys_log`, newest first, filterable by scene, operator and time range. Columns: id, time, scene, operator, duration (ms), remark, before, after.
+
+Scenes include: **service startup** (one row per instance per boot, remark records the instance IP and the duration column the startup time, to tell multiple instances apart), **credential re-encryption** (remark carries the per-surface counts, duration the sweep time), and **system config** (`sys_config:<name>`, with before/after holding the stored values — ciphertext for encrypted rows). System-initiated rows show "System" as the operator; unspecified operators show "Unspecified".
 
 ---
 

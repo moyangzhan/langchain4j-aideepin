@@ -129,8 +129,8 @@ Inject retrieved results into LLM prompt, generate answer
 ```
 
 **Index Types**:
-- **Vector Index**: Converts text to vectors and retrieves via semantic similarity. Stored in pgvector
-- **Graph Index**: Extracts entities and relationships from documents to build a knowledge graph. Stored in Apache AGE
+- **Vector Index**: Converts text to vectors and retrieves via semantic similarity. Storage is configured by `adi.vector-database`: `pgvector` (default) or `neo4j`
+- **Graph Index**: Extracts entities and relationships from documents to build a knowledge graph. Storage is configured by `adi.graph-database`: `apache-age` (default) or `neo4j`
 - **Hybrid Retrieval**: Uses both vector and graph retrieval with combined ranking
 
 **Knowledge Base Configuration**:
@@ -169,17 +169,23 @@ Build automated AI processing pipelines through visual orchestration of processi
 
 MCP is a standardized protocol for integrating external tools, allowing AI to call external services during conversations.
 
-**Supported Transport Methods**:
-- SSE (Server-Sent Events)
+**Supported transport types** (`transport_type`):
+- Streamable HTTP
 - Stdio (standard I/O)
-- Docker containers
-- Remote services
+- SSE (Server-Sent Events) — deprecated: superseded by Streamable HTTP in the MCP spec since 2025-03-26 and removed as a standalone transport in langchain4j; the `sse` type here connects through Streamable HTTP's compatibility mode and is kept only for legacy servers
+
+**Supported install types** (`install_type` — how the MCP service is deployed):
+- Docker container
+- Local process
+- Remote service
 - WASM (WebAssembly)
 
 **Usage**:
 - Administrators configure MCP services and their parameters
-- Users enable MCP services in conversations
+- Users bind MCP services to characters
 - AI automatically calls MCP tools as needed
+
+**Parameter encryption**: values users fill in for an MCP service's custom parameters are stored encrypted when the parameter definition sets `require_encrypt` (see "Credential Encryption" below); values of unmarked parameters stay plaintext.
 
 ### 2.5 Image Generation
 
@@ -222,12 +228,12 @@ User enters description → Select image model → Generate image → Save to ga
 ```
 
 **Interaction Relationships**:
-- **Chat ↔ Knowledge Base**: Conversations can link to knowledge bases for RAG-enhanced responses
-- **Chat ↔ MCP**: Conversations can invoke MCP external tools
+- **Character ↔ Knowledge Base**: Characters can link to knowledge bases (kb_ids) for RAG-enhanced responses
+- **Character ↔ MCP**: Characters can bind MCP services (mcp_ids) and invoke external tools in conversations
 - **Workflow ↔ Knowledge Base**: Workflow nodes can search knowledge bases
-- **Workflow ↔ MCP**: Workflow nodes can call MCP services
+- **Workflow ↔ MCP**: The workflow's Agent node can call MCP services — the "Enable MCP tools" switch in its panel (default on) controls the mounting, and the available services are those enabled for the character the node references
 - **Workflow ↔ Image Generation**: Workflows include image generation nodes
-- **Workflow ↔ Chat**: Workflow nodes can call LLM to generate answers
+- **Workflow ↔ Character**: The workflow's Agent node can reference a character to generate answers
 
 ## 4. Users & Permissions
 
@@ -241,7 +247,7 @@ User enters description → Select image model → Generate image → Save to ga
 - Image generation quantity limits
 
 **Privacy Controls**:
-- Conversations, knowledge bases, workflows, and images can all be set as public or private
+- Knowledge bases, workflows, and images can all be set as public or private
 - Public content can be viewed and used by other users
 
 ## 5. Admin Features
@@ -250,12 +256,50 @@ User enters description → Select image model → Generate image → Save to ga
 |---------|-------------|
 | Dashboard | System overview and monitoring |
 | User Management | Create, edit users, set quotas |
-| Conversation Management | View all user conversations, manage preset conversation templates |
+| Character Management | Manage all users' characters and preset characters |
 | Knowledge Base Management | View and manage all knowledge bases |
 | Model Management | Configure model platforms and AI models |
 | MCP Management | Configure MCP services |
 | Workflow Management | Manage workflow components |
 | System Settings | Storage config, TTS/ASR config, quota config, rate limiting |
+| System Log | Startup records, credential re-encryption and system config change records (`adi_system_log`) |
+
+## 6. Credential Encryption
+
+Credentials stored in the database are encrypted with the `enc:v1:` prefix by `CredentialCipher` at the service layer (no MyBatis TypeHandler). The key comes from the environment variable `ADI_ENCRYPT_AES_KEY` (`adi.encrypt.aes-key` in `application.yml`) and must be exactly 16 bytes; blank values, placeholders and wrong lengths are rejected at startup.
+
+**Encrypted data**:
+
+| Data | Location | Mechanism |
+|------|----------|-----------|
+| Model platform API keys | `adi_model_platform.api_key` | Column-level, encrypted/decrypted in `ModelPlatformService` on read and write |
+| Aliyun OSS credentials | the `storage_location_ali_oss` row of `adi_sys_config` | Row-level, by row name, handled at the `SysConfigService` entry points |
+| Google search key | the `google_setting` row of `adi_sys_config` | Same as above |
+| Workflow mail node password | `workflow_node.node_config` | New writes carry the prefix, historical bare ciphertext is handled by the v0 attempt of `decrypt`; encrypted/decrypted in `WorkflowNodeService` |
+| External API keys (character / knowledge base / workflow / user-level) | the `api_key` column of their own tables | Column-level, encrypted and decrypted via `ExtApiService`; new writes carry the `enc:v1:` prefix, legacy bare ciphertext is tolerated by the `decrypt` full route, and external-call validation looks the row up by `api_key_hash` (SHA-256 of the plaintext key), then decrypts and compares plaintexts, covering both legacy bare and prefixed forms. Rows written before that column existed are backfilled by the upgrade runner on startup with `ADI_UPGRADE_API_KEY_HASH_BACKFILL=true` once from the decrypted plaintext; until backfill completes, such keys fail validation |
+| MCP parameters (user-level) | `adi_user_mcp.mcp_customized_params` | Field-level, bare `AesUtil` ciphertext without a prefix, going by the `encrypted` boolean |
+| MCP preset parameters | `adi_mcp.preset_params` | Field-level, admin-saved parameters encrypted with `AesUtil` when `require_encrypt` is set, going by the `encrypted` boolean |
+
+**Field-level convention for MCP parameters**: `adi_user_mcp.mcp_customized_params` is a jsonb array where only `value` is encrypted while `name` and the `encrypted` flag stay plaintext; whether a value is encrypted is decided by `require_encrypt` on the parameter definition (definitions are admin-only), and "is it ciphertext" is answered by the `encrypted` boolean, not by a prefix.
+
+**Boundary**:
+
+- **Write points**: encryption happens at each surface's service-layer save entry — anything written through code is encrypted, and writing SQL directly is the only way around it —
+  - platform keys, OSS credentials and the Google search key are encrypted at the save entries of `ModelPlatformService`/`SysConfigService` (the admin console is their current caller); values written directly by SQL stay plaintext and are encrypted once re-saved in the admin console;
+  - external API keys, MCP parameters and the workflow mail node password are already encrypted when the user saves, without the admin console.
+- **Pre-existing plaintext**: plaintext already in the database before the upgrade (including MCP parameters without `require_encrypt`) stays plaintext and keeps working.
+- **Read rule**: decryption routes by surface. The mail node password's stored values are normally ciphertext, going through `decrypt` (forced decryption): prefixed values decrypt as v1, unprefixed values are tried as v0 (bare AesUtil) and treated as plaintext when that fails; platform keys and sys_config hold plaintext whenever unprefixed, going through `decryptIfPrefixed`: only prefix-carrying values are decrypted, anything else is returned as-is; MCP parameters are the exception, going by the `encrypted` boolean. Historical values need no migration. Future versions (enc:v2 and beyond) add a switch case in `decrypt` (the default branch is the legacy v0 route); the version prefix is matched as `enc:v\d+:`, so `encryptIfNeeded` and `decryptIfPrefixed` need no per-version change.
+- **For new code**: reading or writing platform keys must go through the encryption entry points of `ModelPlatformService` — `addOne`/`edit` for create and update, the generic `save()` does not encrypt — and must not touch the mapper directly.
+
+**Degradation on decryption failure**: after the AES key changes, values encrypted with the old key fail to decrypt. Read paths do not throw and startup does not fail; they degrade loudly instead:
+
+- **Model platform keys**: the key is blanked and the row gets a transient `credentialDecryptFailed` flag (the stored value stays untouched); the platform counts as unavailable and an ERROR log names the cause and the fix;
+- **The two sys_config rows**: the value is blanked plus an ERROR log, degrading OSS storage and Google search (a missing or blank OSS config row skips client initialization instead of throwing);
+- **A remote embedding platform** with an unusable key stops the boot with an actionable error: restore the previous key to boot, run the re-encryption in the admin console, then switch the key again;
+- **Signaling**: the admin console shows the decryption-failure inventory at the top of the content area (`GET /admin/credential/invalid`, reading the Redis-cached probe result, covering six surfaces: model platform keys, the two sys_config rows, mail node passwords, MCP preset parameters, user MCP parameters and the four external API key tables), and the platform list marks the key column three ways (Configured / Not Configured / Decrypt Failed), and the OSS section of the storage settings page shows a refill-or-reencrypt hint when its value fails to decrypt; the user side shows a plain-language notice ("The system encryption configuration may have changed and some features are temporarily unavailable. Please contact your administrator.") driven by the logged-in endpoint `GET /sys/config/credential-abnormal` (a boolean, no detail, same cache); OSS operations raise `C_OSS_UNAVAILABLE` when OSS is unavailable (not configured, misconfigured, or the call fails), with user-facing copy pointing at the administrator.
+- **Credential-change detection trigger**: nothing is probed at startup, on ordinary reads, or on credential saves; every failed credential decryption increments the global Redis counter `credential:decrypt:fail-count` (1-day TTL), and reaching 3 clears the counter and triggers one full-surface detection — the `credential:change:checking` lock (5-minute TTL) ensures a single node runs it, and the result is cached in `credential:change:result` (1-day TTL). The status endpoints only read that cache and return an empty list when it is absent; a finished re-encryption clears the counter and re-probes once immediately.
+
+**Credential re-encryption**: the System Settings → Credential Re-encryption page re-encrypts stored ciphertext of six surfaces (platform keys, the two sys_config rows, mail node passwords, MCP preset and user parameters, the four external API key columns) from the previous key to the active one (`POST /admin/credential/reencrypt`). Row by row, a value is rewritten only when it decrypts under the old key and skipped otherwise, so the sweep is idempotent and safe to re-run; re-encryption does not protect backups taken before it. Recommended order: change the key on the deployment side, restart (boot always succeeds; items not yet re-encrypted degrade), enter the previous key on the re-encryption page, restart. The re-encryption rewrites external API keys into the prefixed form (legacy bare ciphertext is converted along the way). Each re-encryption appends a row to the system log table `adi_system_log` (scene `credential_reencrypt`, remark carries the per-surface counts); sys_config edits and other system-level operations are recorded there too, with before/after holding the stored values (ciphertext for encrypted rows). Each instance also writes one `system_startup` row on boot (remark holds the instance IP and startup duration), viewable on the admin console System Log page.
 
 ---
 

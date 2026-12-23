@@ -40,8 +40,7 @@ VALUES ('newai', 'NewAI', 'https://api.newai.com/v1', 'your-api-key', 'NewAI mod
 | `name` | varchar(45) | Platform unique identifier, e.g. `openai`, `dashscope`, `ollama`. **Must match the constant in `AdiConstant.ModelPlatform`** |
 | `title` | varchar(45) | Display name, e.g. `OpenAI`, `DeepSeek` |
 | `base_url` | varchar(250) | API base URL, e.g. `https://api.openai.com/v1` |
-| `api_key` | varchar(100) | API key |
-| `secret_key` | varchar(100) | Deprecated, kept for compatibility only |
+| `api_key` | varchar(500) | API key. Values saved through the server-side code are encrypted in the database with the `enc:v1:` prefix (the admin console is the current entry); values written directly by SQL stay plaintext, and re-saving once in the admin console encrypts them |
 | `remark` | varchar(1000) | Remarks |
 | `is_proxy_enable` | boolean | Whether to access via proxy (proxy is configured in `application.yml` under `adi.proxy`) |
 | `is_openai_api_compatible` | boolean | **Key field**: Whether the platform is compatible with the OpenAI API format. When set to `true`, chat (text/vision) models will be automatically loaded using `OpenAiCompatibleLLMService` with no code required |
