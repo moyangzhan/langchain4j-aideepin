@@ -35,10 +35,12 @@ import org.springframework.stereotype.Service;
 
 import java.awt.*;
 import java.text.MessageFormat;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static com.moyz.adi.common.cosntant.AdiConstant.GenerateImage.*;
@@ -87,121 +89,117 @@ public class DrawService extends ServiceImpl<DrawMapper, Draw> {
     @Resource
     private FileGcService fileGcService;
 
-    public void check() {
+    /**
+     * The drawing guard for every drawing entry:
+     * 1. acquires the per-user drawing lock, so only one drawing runs at a time
+     * 2. checks the request rate limit
+     * 3. enforces the daily image quota
+     * The callback returns the asynchronous generation task; the lock is released when the task
+     * completes, or immediately when a check or the callback fails.
+     */
+    public void check(Supplier<CompletableFuture<Void>> work) {
         User user = ThreadContext.getCurrentUser();
         String askingKey = MessageFormat.format(RedisKeyConstant.USER_DRAWING, user.getId());
-        String askingVal = stringRedisTemplate.opsForValue().get(askingKey);
-        //check 1: still waiting response
-        if (StringUtils.isNotBlank(askingVal)) {
+        Boolean acquired = stringRedisTemplate.opsForValue().setIfAbsent(askingKey, "1", Duration.ofSeconds(30));
+        if (!Boolean.TRUE.equals(acquired)) {
             throw new BaseException(A_DRAWING);
         }
-
-        String requestTimesKey = MessageFormat.format(RedisKeyConstant.USER_REQUEST_TEXT_TIMES, user.getId());
-        if (!rateLimitHelper.checkRequestTimes(requestTimesKey, LocalCache.TEXT_RATE_LIMIT_CONFIG)) {
-            throw new BaseException(A_REQUEST_TOO_MUCH);
-        }
-        ErrorEnum errorEnum = quotaHelper.checkImageQuota(user, false);
-        if (null != errorEnum) {
-            throw new BaseException(errorEnum);
+        try {
+            String requestTimesKey = MessageFormat.format(RedisKeyConstant.USER_REQUEST_TEXT_TIMES, user.getId());
+            if (!rateLimitHelper.checkRequestTimes(requestTimesKey, LocalCache.TEXT_RATE_LIMIT_CONFIG)) {
+                throw new BaseException(A_REQUEST_TOO_MUCH);
+            }
+            rateLimitHelper.increaseRequestTimes(requestTimesKey, LocalCache.IMAGE_RATE_LIMIT_CONFIG);
+            ErrorEnum errorEnum = quotaHelper.checkImageQuota(user, false);
+            if (null != errorEnum) {
+                throw new BaseException(errorEnum);
+            }
+            CompletableFuture<Void> future = work.get();
+            future.whenComplete((result, e) -> stringRedisTemplate.delete(askingKey));
+        } catch (RuntimeException e) {
+            stringRedisTemplate.delete(askingKey);
+            throw e;
         }
     }
 
-    /**
-     * interacting method 1: Creates an image given a prompt
-     *
-     * @param generateImageReq 文生图请求参数
-     */
     public String createByPrompt(GenerateImageReq generateImageReq) {
-        self.check();
         CreateImageDto createImageDto = new CreateImageDto();
         BeanUtils.copyProperties(generateImageReq, createImageDto);
         return self.generate(createImageDto);
     }
 
     /**
-     * 根据提示词生成图片
+     * Runs the drawing guard, persists the draw row and dispatches the asynchronous model call.
      *
-     * @param createImageDto
-     * @return
+     * @return the draw uuid
      */
     public String generate(CreateImageDto createImageDto) {
-        AiModel aiModel = aiModelService.getByNameOrThrow(createImageDto.getModelName());
-        User user = ThreadContext.getCurrentUser();
-
-        // 计算实际生成数量：取模型限制、用户配额、请求值中的最小值
-        int maxImages = aiModel.getMaxImages();
-        int generateNumber = Math.min(
-                Math.min(createImageDto.getNumber(), maxImages),
-                user.getQuotaByImageDaily()
-        );
-
         String uuid = UuidUtil.createShort();
-        Draw draw = new Draw();
-        draw.setGenerateSize(createImageDto.getSize());
-        draw.setGenerateQuality(createImageDto.getQuality());
-        draw.setGenerateNumber(generateNumber);
-        draw.setGenerateSeed(createImageDto.getSeed());
-        draw.setUuid(uuid);
-        draw.setAiModelId(aiModel.getId());
-        draw.setAiModelName(createImageDto.getModelName());
-        draw.setUserId(user.getId());
-        draw.setInteractingMethod(createImageDto.getInteractingMethod());
-        draw.setProcessStatus(STATUS_DOING);
-        draw.setPrompt(createImageDto.getPrompt());
-        draw.setNegativePrompt(createImageDto.getNegativePrompt());
-        draw.setOriginalImage(createImageDto.getOriginalImage());
-        draw.setMaskImage(createImageDto.getMaskImage());
-        if (null != createImageDto.getDynamicParams() && !createImageDto.getDynamicParams().isEmpty()) {
-            draw.setDynamicParams(createImageDto.getDynamicParams());
-        }
-        // I2I admission: reference images may only be submitted to models declaring image input
-        // (input_types contains image) and within the model's limit (guards against direct API calls bypassing the UI)
-        List<String> refImageUuids = draw.getRefImageUuids();
-        if (!refImageUuids.isEmpty()
-                && (!Arrays.asList(aiModel.getInputTypes().split(",")).contains("image")
-                || refImageUuids.size() > aiModel.getMaxRefImages())) {
-            throw new BaseException(A_PARAMS_ERROR);
-        }
-        getBaseMapper().insert(draw);
-        Draw obj = this.lambdaQuery().eq(Draw::getUuid, uuid).one();
-        fileService.attachRefs(drawRefUuids(draw));
-        self.createFromRemote(obj, user);
+        self.check(() -> {
+            AiModel aiModel = aiModelService.getByNameOrThrow(createImageDto.getModelName());
+            User user = ThreadContext.getCurrentUser();
+
+            int maxImages = aiModel.getMaxImages();
+            int generateNumber = Math.min(
+                    Math.min(createImageDto.getNumber(), maxImages),
+                    user.getQuotaByImageDaily()
+            );
+
+            Draw draw = new Draw();
+            draw.setGenerateSize(createImageDto.getSize());
+            draw.setGenerateQuality(createImageDto.getQuality());
+            draw.setGenerateNumber(generateNumber);
+            draw.setGenerateSeed(createImageDto.getSeed());
+            draw.setUuid(uuid);
+            draw.setAiModelId(aiModel.getId());
+            draw.setAiModelName(createImageDto.getModelName());
+            draw.setUserId(user.getId());
+            draw.setInteractingMethod(createImageDto.getInteractingMethod());
+            draw.setProcessStatus(STATUS_DOING);
+            draw.setPrompt(createImageDto.getPrompt());
+            draw.setNegativePrompt(createImageDto.getNegativePrompt());
+            draw.setOriginalImage(createImageDto.getOriginalImage());
+            draw.setMaskImage(createImageDto.getMaskImage());
+            if (null != createImageDto.getDynamicParams() && !createImageDto.getDynamicParams().isEmpty()) {
+                draw.setDynamicParams(createImageDto.getDynamicParams());
+            }
+            // I2I admission: reference images are accepted only by models declaring image input,
+            // and only within the model's max reference-image count
+            List<String> refImageUuids = draw.getRefImageUuids();
+            if (!refImageUuids.isEmpty()
+                    && (!Arrays.asList(aiModel.getInputTypes().split(",")).contains("image")
+                    || refImageUuids.size() > aiModel.getMaxRefImages())) {
+                throw new BaseException(A_PARAMS_ERROR);
+            }
+            getBaseMapper().insert(draw);
+            Draw obj = this.lambdaQuery().eq(Draw::getUuid, uuid).one();
+            fileService.attachRefs(drawRefUuids(draw));
+            return self.createFromRemote(obj, user);
+        });
         return uuid;
     }
 
     /**
-     * Regenerate the image that was fail
-     *
-     * @param uuid
+     * Re-runs the model for a failed draw and writes the result back into the same row.
+     * Only the owner or an admin may regenerate a draw; the drawing guard runs first.
      */
     public void regenerate(String uuid) {
         User user = ThreadContext.getCurrentUser();
-        // Re-running the model writes its result back into this row, so the row has to belong to
-        // the caller — same check as del / delGeneratedFile / setDrawPublic in this service. Admins
-        // keep regenerating anyone's failed draw, which is what PrivilegeUtil allows.
         Draw obj = PrivilegeUtil.checkAndGetByUuid(uuid,
                 this.query().eq("process_status", STATUS_FAIL), B_FIND_IMAGE_404);
 
-        self.createFromRemote(obj, user);
+        self.check(() -> self.createFromRemote(obj, user));
     }
 
     /**
-     * 异步生成图片
-     *
-     * @param draw
-     * @param user
+     * Runs the image model call asynchronously for an admitted draw; 
+     * the draw row is marked failed on error.
      */
     @Async("imagesExecutor")
-    public void createFromRemote(Draw draw, User user) {
-        String drawingKey = MessageFormat.format(RedisKeyConstant.USER_DRAWING, user.getId());
-        stringRedisTemplate.opsForValue().set(drawingKey, "1", 30, TimeUnit.SECONDS);
+    public CompletableFuture<Void> createFromRemote(Draw draw, User user) {
         long startTime = System.currentTimeMillis();
 
         try {
-            //Increase the number of the request
-            String requestTimesKey = MessageFormat.format(RedisKeyConstant.USER_REQUEST_TEXT_TIMES, user.getId());
-            rateLimitHelper.increaseRequestTimes(requestTimesKey, LocalCache.IMAGE_RATE_LIMIT_CONFIG);
-
             AbstractImageModelService imageModelService = ImageModelContext.getOrDefault(draw.getAiModelName());
             List<String> images = imageModelService.generateImage(user, draw);
             long genDuration = System.currentTimeMillis() - startTime;
@@ -213,12 +211,11 @@ public class DrawService extends ServiceImpl<DrawMapper, Draw> {
             String imageUuidsJoin = String.join(",", imageUuids);
             if (StringUtils.isBlank(imageUuidsJoin)) {
                 updateDrawFail(draw.getId(), "No image generated", genDuration);
-                return;
+                return CompletableFuture.completedFuture(null);
             }
             String respImagesPath = String.join(",", images);
             updateDrawSuccess(draw.getId(), respImagesPath, imageUuidsJoin, genDuration);
 
-            //Update the cost of current user
             boolean modelIsFree = imageModelService.getAiModel().getIsFree();
             UserDayCost userDayCost = userDayCostService.getTodayCost(user, modelIsFree);
             UserDayCost saveOrUpdateInst = new UserDayCost();
@@ -236,9 +233,8 @@ public class DrawService extends ServiceImpl<DrawMapper, Draw> {
             log.error("createFromRemote error", e);
             long failDuration = System.currentTimeMillis() - startTime;
             updateDrawFail(draw.getId(), e.getMessage(), failDuration);
-        } finally {
-            stringRedisTemplate.delete(drawingKey);
         }
+        return CompletableFuture.completedFuture(null);
     }
 
     public void updateDrawSuccess(Long drawId, String respImagesPath, String localImagesUuid, long durationMs) {

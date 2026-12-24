@@ -19,11 +19,13 @@ import org.springframework.context.MessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Collections;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -56,6 +58,12 @@ class DrawServiceRegenerateAuthorizationTest {
         ReflectionTestUtils.setField(drawService, "baseMapper", drawMapper);
         ReflectionTestUtils.setField(drawService, "entityClass", Draw.class);
         ReflectionTestUtils.setField(drawService, "self", self);
+
+        doAnswer(invocation -> {
+            Supplier<?> work = invocation.getArgument(0);
+            work.get();
+            return null;
+        }).when(self).check(any());
 
         ApplicationContext applicationContext = mock(ApplicationContext.class);
         MessageSource messageSource = mock(MessageSource.class);
