@@ -163,6 +163,10 @@ public class KnowledgeBaseChatService extends ServiceImpl<KnowledgeBaseMessageMa
                 .update();
     }
 
+    /**
+     * Soft-deletes a chat record by uuid; admins may delete any record, 
+     * a non-admin only their own (a foreign uuid reports A_DATA_NOT_FOUND).
+     */
     public boolean softDelete(String uuid) {
         if (Boolean.TRUE.equals(ThreadContext.getCurrentUser().getIsAdmin())) {
             return ChainWrappers.lambdaUpdateChain(baseMapper)
@@ -172,6 +176,7 @@ public class KnowledgeBaseChatService extends ServiceImpl<KnowledgeBaseMessageMa
         }
         KnowledgeBaseMessage exist = ChainWrappers.lambdaQueryChain(baseMapper)
                 .eq(KnowledgeBaseMessage::getUuid, uuid)
+                .eq(KnowledgeBaseMessage::getUserId, ThreadContext.getCurrentUserId())
                 .one();
         if (null == exist) {
             throw new BaseException(A_DATA_NOT_FOUND);
