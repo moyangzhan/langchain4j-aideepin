@@ -75,7 +75,7 @@ Edit `.env` to configure:
 | ADI_MAIL_HOST | SMTP mail host | your-email-host |
 | ADI_MAIL_USERNAME | SMTP mail username | your-email-username |
 | ADI_MAIL_PASSWORD | SMTP mail password | your-email-password |
-| ADI_ENCRYPT_AES_KEY | AES encryption key (16-char string) | your-16-char-key |
+| ADI_ENCRYPT_AES_KEY | AES encryption key (16-char string); the placeholder value fails startup from v3.35.0 | your-16-char-key |
 | ADI_NEO4J_HOST | Neo4j host (optional) | localhost |
 | ADI_NEO4J_PORT | Neo4j port (optional) | 7687 |
 | ADI_NEO4J_USERNAME | Neo4j username (optional) | neo4j |

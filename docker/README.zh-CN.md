@@ -75,7 +75,7 @@ docker compose down
 | ADI_MAIL_HOST | SMTP 邮件主机 | your-email-host |
 | ADI_MAIL_USERNAME | SMTP 邮件用户名 | your-email-username |
 | ADI_MAIL_PASSWORD | SMTP 邮件密码 | your-email-password |
-| ADI_ENCRYPT_AES_KEY | AES 加密密钥（16 位字符） | your-16-char-key |
+| ADI_ENCRYPT_AES_KEY | AES 加密密钥（16 位字符）；占位值自 v3.35.0 起会导致启动失败 | your-16-char-key |
 | ADI_NEO4J_HOST | Neo4j 主机（可选） | localhost |
 | ADI_NEO4J_PORT | Neo4j 端口（可选） | 7687 |
 | ADI_NEO4J_USERNAME | Neo4j 用户名（可选） | neo4j |
