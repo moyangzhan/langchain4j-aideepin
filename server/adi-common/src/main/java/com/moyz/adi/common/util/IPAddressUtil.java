@@ -4,6 +4,7 @@ import com.google.common.net.InetAddresses;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.List;
 
@@ -83,8 +84,8 @@ public class IPAddressUtil {
      * NAT64-embedded IPv6 addresses are classified by the IPv4 address they carry.
      * </p>
      */
-    public static boolean isNonPublicAddress(InetAddress address) {
-        byte[] bytes = toComparable(address.getAddress());
+    public static boolean isNonPublicIp(InetAddress ip) {
+        byte[] bytes = toComparable(ip.getAddress());
         return matchesAny(bytes, bytes.length == IPV4_BYTES ? NON_PUBLIC_IPV4 : NON_PUBLIC_IPV6);
     }
 
@@ -105,6 +106,74 @@ public class IPAddressUtil {
             return false;
         }
         return new AddressRange(networkBytes, prefixLength).contains(addressBytes);
+    }
+
+    /**
+     * Parses an IP address in ipString form: standard IPv4/IPv6 as well as the abbreviated and
+     * integer forms the JDK accepts, such as {@code 127.1} and {@code 2130706433}. These
+     * spellings resolve to private IPs at run time, so they are judged here as well.
+     * The rules mirror the JDK parser without calling it; the parity test keeps the mirror aligned.
+     *
+     * @param ipString the host to parse; null or a name yields null
+     */
+    public static InetAddress toInetAddress(String ipString) {
+        if (null == ipString) {
+            return null;
+        }
+        String ipText = ipString.startsWith("[") && ipString.endsWith("]") ? ipString.substring(1, ipString.length() - 1) : ipString;
+        if (InetAddresses.isInetAddress(ipText)) {
+            return InetAddresses.forString(ipText);
+        }
+        long value = ipv4Value(ipText);
+        if (value < 0 || value > 0xFFFFFFFFL) {
+            return null;
+        }
+        byte[] bytes = {(byte) (value >> 24), (byte) (value >> 16), (byte) (value >> 8), (byte) value};
+        try {
+            return InetAddress.getByAddress(bytes);
+        } catch (UnknownHostException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Converts the 1-to-4 decimal parts into an IPv4 value by the JDK's rules: only the last part
+     * may fill the remaining bits, so {@code 127.1} becomes {@code 127.0.0.1}; returns -1 for
+     * anything that is not purely decimal.
+     */
+    private static long ipv4Value(String ipString) {
+        if (ipString.isEmpty()) {
+            return -1;
+        }
+        String[] parts = ipString.split("[.]", -1);
+        if (parts.length > 4) {
+            return -1;
+        }
+        long value = 0;
+        for (int i = 0; i < parts.length - 1; i++) {
+            long number = decimal(parts[i]);
+            if (number < 0 || number > 0xFFL) {
+                return -1;
+            }
+            value |= number << (8 * (3 - i));
+        }
+        long last = decimal(parts[parts.length - 1]);
+        long lastLimit = (1L << ((5 - parts.length) * 8)) - 1;
+        if (last < 0 || last > lastLimit) {
+            return -1;
+        }
+        return value | last;
+    }
+
+    private static long decimal(String part) {
+        if (part.isEmpty() || part.length() > 10 || !part.chars().allMatch(Character::isDigit)) {
+            return -1;
+        }
+        try {
+            return Long.parseLong(part);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     private static boolean matchesAny(byte[] address, List<AddressRange> ranges) {

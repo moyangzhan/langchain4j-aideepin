@@ -4,13 +4,14 @@ import com.aliyun.core.utils.StringUtils;
 import com.moyz.adi.common.dto.workflow.WfNodeWarning;
 import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.entity.WorkflowNode;
+import com.moyz.adi.common.security.acl.EgressAcl;
 import com.moyz.adi.common.util.JsonUtil;
 import com.moyz.adi.common.workflow.NodeProcessResult;
 import com.moyz.adi.common.workflow.WfNodeState;
 import com.moyz.adi.common.workflow.WfState;
 import com.moyz.adi.common.workflow.data.NodeIOData;
-import com.moyz.adi.common.workflow.node.AbstractWfNode;
 import com.moyz.adi.common.workflow.metrics.HttpRequestMetrics;
+import com.moyz.adi.common.workflow.node.AbstractWfNode;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.http.Consts;
 import org.apache.http.client.config.RequestConfig;
@@ -91,16 +92,13 @@ public class HttpRequestNode extends AbstractWfNode {
     }
 
     /**
-     * 保存工作流时的静态检查：按节点配置里的 URL 判定协议、端口、拒绝主机，主机是 IP 字面量时还判定请求范围。
-     * 域名要到运行时解析后才判定。不阻止保存；URL 为空或无法解析时不做判定。
-     * <p>
-     * Static check run when a workflow is saved: judges the protocol, port and deny hosts from the
-     * URL in the node config, plus the request scope when the host is an IP literal. Host names are
-     * only judged at run time, after resolution. Never blocks the save, and a URL that is empty or
-     * cannot be parsed is not judged at all.
-     * </p>
+     * Static check run when a workflow is saved.
+     * Checks the URL against every rule decidable without a name-service lookup;
+     * when the host is itself an IP address, the decision is complete here.
+     * For host names, the IP rules are checked at run time, after resolution.
+     * Never blocks the save, and skips a URL that is empty or cannot be parsed.
      *
-     * @return 会被拒绝时返回目标与原因，否则 null / the target and its reason when it will be refused, otherwise null
+     * @return the target and its reason when it will be refused, otherwise null
      */
     public static WfNodeWarning checkOnSave(ObjectNode nodeConfig, ObjectNode componentConfig) {
         HttpRequestNodeConfig config = JsonUtil.fromJson(nodeConfig, HttpRequestNodeConfig.class);
@@ -130,7 +128,7 @@ public class HttpRequestNode extends AbstractWfNode {
                 .build();
         String url = appendParams(nodeConfig.getUrl(), nodeConfig.getParams());
         HttpRequestGuard guard = new HttpRequestGuard(HttpRequestAcl.fromConfig(wfComponent.getComponentConfig()));
-        HttpRequestAcl.Denial denial = guard.checkTarget(URI.create(url));
+        EgressAcl.Denial denial = guard.checkTarget(URI.create(url));
         if (null != denial) {
             throw guard.blocked(denial);
         }
@@ -203,7 +201,7 @@ public class HttpRequestNode extends AbstractWfNode {
             }
         } catch (HttpRequestGuard.BlockedRedirectException e) {
             throw guard.blocked(e.denial());
-        } catch (HttpRequestGuard.BlockedAddressException e) {
+        } catch (HttpRequestGuard.BlockedIpException e) {
             throw guard.blocked(e.denial());
         } catch (IOException e) {
             log.error("Request failed:{}", e.getMessage());

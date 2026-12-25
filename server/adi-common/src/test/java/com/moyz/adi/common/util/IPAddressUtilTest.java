@@ -7,14 +7,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 公网地址判定的规则表：IPv4 与 IPv6 的非公网网段及其边界、IPv4 映射与 NAT64 内嵌地址、CIDR 的前缀边界。
+ * 公网地址判定的规则表：IPv4 与 IPv6 的非公网网段及其边界、IPv4 映射与 NAT64 内嵌地址、CIDR 的前缀边界；
+ * 以及 host 解析器与 JDK 解析规则的对齐表。
  * <p>
  * Rule table of public address classification: the non-public blocks of IPv4 and IPv6 with their
- * boundaries, IPv4-mapped and NAT64-embedded addresses, and the prefix boundaries of CIDR ranges.
+ * boundaries, IPv4-mapped and NAT64-embedded addresses, and the prefix boundaries of CIDR ranges;
+ * plus the table pinning the host parser to the JDK's parsing rules.
  * </p>
  */
 class IPAddressUtilTest {
@@ -25,7 +29,7 @@ class IPAddressUtilTest {
             "192.0.0.1", "192.0.0.254", "192.168.1.1", "198.18.0.1", "198.19.255.255", "224.0.0.1",
             "239.255.255.255", "240.0.0.1", "255.255.255.255"})
     void nonPublicIpv4IsRecognized(String address) throws UnknownHostException {
-        assertTrue(IPAddressUtil.isNonPublicAddress(ip(address)));
+        assertTrue(IPAddressUtil.isNonPublicIp(ip(address)));
     }
 
     @ParameterizedTest
@@ -33,21 +37,21 @@ class IPAddressUtilTest {
             "126.255.255.255", "128.0.0.1", "169.253.255.255", "169.255.0.1", "172.15.255.255", "172.32.0.1",
             "192.0.1.1", "192.167.0.1", "192.169.0.1", "198.17.0.1", "198.20.0.1", "223.255.255.255"})
     void publicIpv4IsRecognized(String address) throws UnknownHostException {
-        assertFalse(IPAddressUtil.isNonPublicAddress(ip(address)));
+        assertFalse(IPAddressUtil.isNonPublicIp(ip(address)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"::", "::1", "::1:1", "100::1", "64:ff9b::c0a8:101", "::ffff:10.0.0.1", "fc00::1",
             "fdff::1", "fe80::1", "febf::1", "ff00::1", "ffff::1"})
     void nonPublicIpv6IsRecognized(String address) throws UnknownHostException {
-        assertTrue(IPAddressUtil.isNonPublicAddress(ip(address)));
+        assertTrue(IPAddressUtil.isNonPublicIp(ip(address)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"2001:4860:4860::8888", "2606:4700::1111", "64:ff9b::808:808", "::ffff:8.8.8.8",
             "2::1", "101::1", "fbff::1", "fec0::1"})
     void publicIpv6IsRecognized(String address) throws UnknownHostException {
-        assertFalse(IPAddressUtil.isNonPublicAddress(ip(address)));
+        assertFalse(IPAddressUtil.isNonPublicIp(ip(address)));
     }
 
     @Test
@@ -99,6 +103,25 @@ class IPAddressUtilTest {
         assertFalse(IPAddressUtil.isInRange(ip("10.0.0.1"), ip("10.0.0.0"), 33));
         assertFalse(IPAddressUtil.isInRange(ip("10.0.0.1"), ip("10.0.0.0"), -1));
         assertFalse(IPAddressUtil.isInRange(ip("2001:db8::1"), ip("2001:db8::"), 129));
+    }
+
+    /**
+     * Every spelling the host parser accepts must parse to the same address in the JDK,
+     * because JavaMail and HttpClient connect through the JDK parser.
+     * If a JDK upgrade changes how a spelling is parsed,
+     * this table fails instead of drifting silently.
+     * Every spelling is an address in text form, so no DNS query is made.
+     * The reverse direction is fail-safe at run time and left unpinned.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "10.0.0.5", "0177.0.0.1", "127.1", "10.1", "192.168.1", "1.2.3", "010",
+            "127.000.000.001", "2130706433", "3232235777", "4294967295",
+            "[::1]", "::1", "::ffff:127.0.0.1", "fd00::1"})
+    void theJdkParsesAcceptedSpellingsToTheSameAddress(String spelling) throws UnknownHostException {
+        InetAddress address = IPAddressUtil.toInetAddress(spelling);
+        assertNotNull(address, spelling);
+        assertEquals(InetAddress.getAllByName(spelling)[0].getHostAddress(), address.getHostAddress(), spelling);
     }
 
     private static InetAddress ip(String address) throws UnknownHostException {

@@ -2,10 +2,10 @@ package com.moyz.adi.common.workflow.node.httprequest;
 
 import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.exception.BaseException;
+import com.moyz.adi.common.security.acl.EgressAcl.Denial;
+import com.moyz.adi.common.security.acl.EgressAclDenial;
 import com.moyz.adi.common.util.JsonUtil;
 import com.moyz.adi.common.util.SpringUtil;
-import com.moyz.adi.common.workflow.node.httprequest.HttpRequestAcl.AddressDenial;
-import com.moyz.adi.common.workflow.node.httprequest.HttpRequestAcl.Denial;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,12 +58,12 @@ class HttpRequestAclTest {
     void setup() {
         StaticMessageSource messages = new StaticMessageSource();
         messages.setUseCodeAsDefaultMessage(true);
-        define(messages, "A_WF_HTTP_DENIAL_PROTOCOL", "protocol {0}");
-        define(messages, "A_WF_HTTP_DENIAL_PORT", "port {0}");
-        define(messages, "A_WF_HTTP_DENIAL_HOST", "host denied");
-        define(messages, "A_WF_HTTP_DENIAL_NOT_ALLOWED", "not on the allow list");
-        define(messages, "A_WF_HTTP_DENIAL_NON_PUBLIC_ADDRESS", "non-public {0}");
-        define(messages, "A_WF_HTTP_DENIAL_PUBLIC_ADDRESS", "public {0}");
+        define(messages, "A_WF_EGRESS_DENIAL_PROTOCOL", "protocol {0}");
+        define(messages, "A_WF_EGRESS_DENIAL_PORT", "port {0}");
+        define(messages, "A_WF_EGRESS_DENIAL_HOST", "host denied");
+        define(messages, "A_WF_EGRESS_DENIAL_NOT_ALLOWED", "not on the allow list");
+        define(messages, "A_WF_EGRESS_DENIAL_NON_PUBLIC_IP", "non-public {0}");
+        define(messages, "A_WF_EGRESS_DENIAL_PUBLIC_IP", "public {0}");
         define(messages, "A_WF_COMPONENT_CONFIG_INVALID", "invalid config: {0}");
         context = new GenericApplicationContext();
         context.registerBean("messageSource", MessageSource.class, () -> messages);
@@ -82,15 +82,15 @@ class HttpRequestAclTest {
         for (ObjectNode config : new ObjectNode[]{null, json("{}")}) {
             HttpRequestAcl acl = HttpRequestAcl.fromConfig(config);
 
-            assertNull(acl.checkTarget("http", "example.com", 80));
-            assertNull(acl.checkTarget("https", "8.8.8.8", 443));
-            assertNull(acl.checkTarget("http", "example.com", -1));
-            assertNull(addressDecision(acl, "example.com", "93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"));
-            assertEquals(Denial.PROTOCOL, acl.checkTarget("ftp", "example.com", 21));
-            assertEquals(Denial.PROTOCOL, acl.checkTarget("file", "", -1));
-            assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(acl, "localhost", "127.0.0.1"));
-            assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(acl, "localhost", "::1"));
-            assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(acl, "example.com", "169.254.169.254"));
+            assertNull(acl.checkWithoutDns("http", "example.com", 80));
+            assertNull(acl.checkWithoutDns("https", "8.8.8.8", 443));
+            assertNull(acl.checkWithoutDns("http", "example.com", -1));
+            assertNull(ipDecision(acl, "example.com", "93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"));
+            assertEquals(EgressAclDenial.PROTOCOL, acl.checkWithoutDns("ftp", "example.com", 21).kind());
+            assertEquals(EgressAclDenial.PROTOCOL, acl.checkWithoutDns("file", "", -1).kind());
+            assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(acl, "localhost", "127.0.0.1"));
+            assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(acl, "localhost", "::1"));
+            assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(acl, "example.com", "169.254.169.254"));
         }
     }
 
@@ -182,8 +182,8 @@ class HttpRequestAclTest {
         for (String invalid : invalidPolicies) {
             HttpRequestAcl acl = HttpRequestAcl.fromConfig(json(invalid));
 
-            assertNull(acl.checkAddress("8.8.8.8", addresses("8.8.8.8"), true));
-            assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(acl, "x", "10.0.0.1"));
+            assertNull(acl.checkResolved("8.8.8.8", ips("8.8.8.8"), true));
+            assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(acl, "x", "10.0.0.1"));
         }
     }
 
@@ -191,29 +191,29 @@ class HttpRequestAclTest {
     void publicScopeAllowsPublicAddressesOnly() throws UnknownHostException {
         HttpRequestAcl acl = policy("{\"acl_request_scope\":\"public\"}");
 
-        assertNull(addressDecision(acl, "example.com", "93.184.216.34"));
-        assertNull(addressDecision(acl, "example.com", "2606:2800:220:1:248:1893:25c8:1946"));
-        assertNull(addressDecision(acl, "example.com", "64:ff9b::808:808"));
-        assertEquals(new AddressDenial(Denial.NON_PUBLIC_ADDRESS, "10.0.0.1"), addressDecision(acl, "example.com", "10.0.0.1"));
-        assertEquals(new AddressDenial(Denial.NON_PUBLIC_ADDRESS, "127.0.0.1"), addressDecision(acl, "localhost", "127.0.0.1"));
-        assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(acl, "example.com", "fe80::1"));
-        assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(acl, "example.com", "64:ff9b::c0a8:101"));
-        assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(acl, "example.com", "93.184.216.34", "192.168.1.1"));
+        assertNull(ipDecision(acl, "example.com", "93.184.216.34"));
+        assertNull(ipDecision(acl, "example.com", "2606:2800:220:1:248:1893:25c8:1946"));
+        assertNull(ipDecision(acl, "example.com", "64:ff9b::808:808"));
+        assertEquals(new Denial(EgressAclDenial.NON_PUBLIC_IP, "10.0.0.1"), ipDecision(acl, "example.com", "10.0.0.1"));
+        assertEquals(new Denial(EgressAclDenial.NON_PUBLIC_IP, "127.0.0.1"), ipDecision(acl, "localhost", "127.0.0.1"));
+        assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(acl, "example.com", "fe80::1"));
+        assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(acl, "example.com", "64:ff9b::c0a8:101"));
+        assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(acl, "example.com", "93.184.216.34", "192.168.1.1"));
     }
 
     @Test
     void allowListExceptionsOverrideTheScope() throws UnknownHostException {
         HttpRequestAcl byName = policy("{\"acl_allow_hosts\":[\"nas.example.com\"]}");
-        assertNull(addressDecision(byName, "nas.example.com", "192.168.1.10"));
-        assertNull(addressDecision(byName, "NAS.Example.COM.", "192.168.1.10"));
-        assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(byName, "other.example.com", "192.168.1.10"));
-        assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(byName, "nas.example.com.evil.net", "192.168.1.10"));
+        assertNull(ipDecision(byName, "nas.example.com", "192.168.1.10"));
+        assertNull(ipDecision(byName, "NAS.Example.COM.", "192.168.1.10"));
+        assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(byName, "other.example.com", "192.168.1.10"));
+        assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(byName, "nas.example.com.evil.net", "192.168.1.10"));
 
         HttpRequestAcl byBlock = policy("{\"acl_allow_hosts\":[\"10.0.0.0/24\",\"fd00::/8\"]}");
-        assertNull(addressDecision(byBlock, "anything.example.com", "10.0.0.5"));
-        assertNull(addressDecision(byBlock, "anything.example.com", "fd12::1"));
-        assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(byBlock, "anything.example.com", "10.1.0.5"));
-        assertEquals(Denial.NON_PUBLIC_ADDRESS, denial(byBlock, "anything.example.com", "10.0.0.5", "192.168.1.1"));
+        assertNull(ipDecision(byBlock, "anything.example.com", "10.0.0.5"));
+        assertNull(ipDecision(byBlock, "anything.example.com", "fd12::1"));
+        assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(byBlock, "anything.example.com", "10.1.0.5"));
+        assertEquals(EgressAclDenial.NON_PUBLIC_IP, denial(byBlock, "anything.example.com", "10.0.0.5", "192.168.1.1"));
     }
 
     @Test
@@ -223,9 +223,9 @@ class HttpRequestAclTest {
         assertTrue(acl.allowRuleCoversPort(8080));
         assertTrue(acl.allowRuleCoversPort(8443));
         assertFalse(acl.allowRuleCoversPort(9090));
-        assertNull(addressDecision(acl, "nas.example.com", "192.168.1.10"));
-        assertEquals(Denial.NON_PUBLIC_ADDRESS,
-                acl.checkAddress("nas.example.com", addresses("192.168.1.10"), false).denial());
+        assertNull(ipDecision(acl, "nas.example.com", "192.168.1.10"));
+        assertEquals(EgressAclDenial.NON_PUBLIC_IP,
+                acl.checkResolved("nas.example.com", ips("192.168.1.10"), false).kind());
         assertTrue(policy("{\"acl_allow_hosts\":[\"nas.example.com\"]}").allowRuleCoversPort(9090));
         assertTrue(policy(DEFAULTS).allowRuleCoversPort(9090));
     }
@@ -234,48 +234,47 @@ class HttpRequestAclTest {
     void privateScopeAllowsNonPublicAddressesOnly() throws UnknownHostException {
         HttpRequestAcl acl = policy("{\"acl_request_scope\":\"private\"}");
 
-        assertNull(acl.checkTarget("http", "nas.local", 80));
-        assertNull(addressDecision(acl, "nas.local", "192.168.1.10"));
-        assertNull(addressDecision(acl, "nas.local", "fe80::1"));
-        assertEquals(new AddressDenial(Denial.PUBLIC_ADDRESS, "8.8.8.8"), addressDecision(acl, "example.com", "8.8.8.8"));
-        assertEquals(Denial.PUBLIC_ADDRESS, denial(acl, "example.com", "8.8.8.8", "10.0.0.1"));
+        assertNull(acl.checkWithoutDns("http", "nas.local", 80));
+        assertNull(ipDecision(acl, "nas.local", "192.168.1.10"));
+        assertNull(ipDecision(acl, "nas.local", "fe80::1"));
+        assertEquals(new Denial(EgressAclDenial.PUBLIC_IP, "8.8.8.8"), ipDecision(acl, "example.com", "8.8.8.8"));
+        assertEquals(EgressAclDenial.PUBLIC_IP, denial(acl, "example.com", "8.8.8.8", "10.0.0.1"));
     }
 
     @Test
     void allScopeAllowsEveryAddressWhileNoneAllowsOnlyTheAllowList() throws UnknownHostException {
         HttpRequestAcl all = policy("{\"acl_request_scope\":\"all\"}");
-        assertNull(addressDecision(all, "localhost", "127.0.0.1", "::1"));
-        assertNull(addressDecision(all, "example.com", "8.8.8.8"));
-        assertNull(all.checkAddress("example.com", null, true));
-        assertNull(all.checkAddress("example.com", new InetAddress[0], true));
+        assertNull(ipDecision(all, "localhost", "127.0.0.1", "::1"));
+        assertNull(ipDecision(all, "example.com", "8.8.8.8"));
+        assertNull(all.checkResolved("example.com", null, true));
+        assertNull(all.checkResolved("example.com", new InetAddress[0], true));
 
         HttpRequestAcl none = policy("{\"acl_request_scope\":\"none\",\"acl_allow_hosts\":[\"api.example.com\"]}");
-        assertNull(addressDecision(none, "api.example.com", "8.8.8.8"));
-        assertNull(addressDecision(none, "api.example.com", "10.0.0.1"));
-        assertEquals(new AddressDenial(Denial.NOT_ALLOWED, "8.8.8.8"), addressDecision(none, "other.example.com", "8.8.8.8"));
+        assertNull(ipDecision(none, "api.example.com", "8.8.8.8"));
+        assertNull(ipDecision(none, "api.example.com", "10.0.0.1"));
+        assertEquals(new Denial(EgressAclDenial.NOT_ALLOWED, "8.8.8.8"), ipDecision(none, "other.example.com", "8.8.8.8"));
 
         HttpRequestAcl closed = policy("{\"acl_request_scope\":\"none\"}");
-        assertEquals(Denial.NOT_ALLOWED, denial(closed, "example.com", "8.8.8.8"));
-        assertEquals(Denial.NOT_ALLOWED, closed.checkAddress("example.com", null, true).denial());
-        assertEquals(Denial.NOT_ALLOWED, closed.checkAddress("example.com", new InetAddress[0], true).denial());
+        assertEquals(EgressAclDenial.NOT_ALLOWED, denial(closed, "example.com", "8.8.8.8"));
+        assertEquals(EgressAclDenial.NOT_ALLOWED, closed.checkResolved("example.com", null, true).kind());
+        assertEquals(EgressAclDenial.NOT_ALLOWED, closed.checkResolved("example.com", new InetAddress[0], true).kind());
     }
 
     @Test
-    void protocolPortAndDenyHostsAreDecidedBeforeResolution() {
+    void protocolPortAndDenyHostRulesAreDecidedWithoutDns() {
         HttpRequestAcl acl = policy("{\"acl_allow_protocols\":[\"https\"],\"acl_deny_ports\":[9999],"
                 + "\"acl_deny_hosts\":[\"evil.example.com\",\".corp.example\",\"10.0.0.1\",\"fd00::/8\"]}");
 
-        assertNull(acl.checkTarget("https", "example.com", 443));
-        assertNull(acl.checkTarget("https", "notcorp.example", 443));
-        assertNull(acl.checkTarget("https", "corp.example.evil.net", 443));
-        assertNull(acl.checkTarget("https", "10.0.0.1", 443));
-        assertEquals(Denial.PROTOCOL, acl.checkTarget("http", "example.com", 443));
-        assertEquals(Denial.PROTOCOL, acl.checkTarget("ftp", "example.com", 443));
-        assertEquals(Denial.DENIED_PORT, acl.checkTarget("https", "example.com", 9999));
-        assertEquals(Denial.DENIED_HOST, acl.checkTarget("https", "evil.example.com", 443));
-        assertEquals(Denial.DENIED_HOST, acl.checkTarget("https", "EVIL.Example.COM.", 443));
-        assertEquals(Denial.DENIED_HOST, acl.checkTarget("https", "a.b.corp.example", 443));
-        assertEquals(Denial.DENIED_HOST, acl.checkTarget("https", "corp.example", 443));
+        assertNull(acl.checkWithoutDns("https", "example.com", 443));
+        assertNull(acl.checkWithoutDns("https", "notcorp.example", 443));
+        assertNull(acl.checkWithoutDns("https", "corp.example.evil.net", 443));
+        assertEquals(EgressAclDenial.PROTOCOL, acl.checkWithoutDns("http", "example.com", 443).kind());
+        assertEquals(EgressAclDenial.PROTOCOL, acl.checkWithoutDns("ftp", "example.com", 443).kind());
+        assertEquals(EgressAclDenial.DENIED_PORT, acl.checkWithoutDns("https", "example.com", 9999).kind());
+        assertEquals(EgressAclDenial.DENIED_HOST, acl.checkWithoutDns("https", "evil.example.com", 443).kind());
+        assertEquals(EgressAclDenial.DENIED_HOST, acl.checkWithoutDns("https", "EVIL.Example.COM.", 443).kind());
+        assertEquals(EgressAclDenial.DENIED_HOST, acl.checkWithoutDns("https", "a.b.corp.example", 443).kind());
+        assertEquals(EgressAclDenial.DENIED_HOST, acl.checkWithoutDns("https", "corp.example", 443).kind());
     }
 
     @Test
@@ -283,13 +282,14 @@ class HttpRequestAclTest {
         HttpRequestAcl acl = policy("{\"acl_request_scope\":\"all\","
                 + "\"acl_deny_hosts\":[\"10.0.0.1\",\"fd00::/8\",\"169.254.169.254/32\"]}");
 
-        assertEquals(new AddressDenial(Denial.DENIED_HOST, "10.0.0.1"), addressDecision(acl, "10.0.0.1", "10.0.0.1"));
-        assertEquals(new AddressDenial(Denial.DENIED_HOST, "169.254.169.254"),
-                addressDecision(acl, "metadata.google.internal", "169.254.169.254"));
-        assertEquals(Denial.DENIED_HOST, denial(acl, "nas.local", "fd12::1"));
-        assertEquals(Denial.DENIED_HOST, denial(acl, "nas.local", "10.0.0.2", "10.0.0.1"));
-        assertNull(addressDecision(acl, "nas.local", "10.0.0.2"));
-        assertNull(addressDecision(acl, "nas.local", "10.0.0.2", "10.0.0.3"));
+        assertEquals(new Denial(EgressAclDenial.DENIED_HOST, "10.0.0.1"), ipDecision(acl, "10.0.0.1", "10.0.0.1"));
+        assertEquals(new Denial(EgressAclDenial.DENIED_HOST, "169.254.169.254"),
+                ipDecision(acl, "metadata.google.internal", "169.254.169.254"));
+        assertEquals(new Denial(EgressAclDenial.DENIED_HOST, "10.0.0.1"), acl.checkWithoutDns("https", "10.0.0.1", 443));
+        assertEquals(EgressAclDenial.DENIED_HOST, denial(acl, "nas.local", "fd12::1"));
+        assertEquals(EgressAclDenial.DENIED_HOST, denial(acl, "nas.local", "10.0.0.2", "10.0.0.1"));
+        assertNull(ipDecision(acl, "nas.local", "10.0.0.2"));
+        assertNull(ipDecision(acl, "nas.local", "10.0.0.2", "10.0.0.3"));
     }
 
     @Test
@@ -297,40 +297,40 @@ class HttpRequestAclTest {
         HttpRequestAcl acl = policy("{\"acl_request_scope\":\"all\",\"acl_allow_hosts\":[\".corp.example\"],"
                 + "\"acl_deny_hosts\":[\"secret.corp.example\",\"169.254.169.254\"],\"acl_deny_ports\":[22]}");
 
-        assertEquals(Denial.DENIED_HOST, acl.checkTarget("http", "secret.corp.example", 80));
-        assertEquals(Denial.DENIED_PORT, acl.checkTarget("http", "api.corp.example", 22));
-        assertNull(acl.checkTarget("http", "api.corp.example", 80));
-        assertNull(addressDecision(acl, "api.corp.example", "10.1.2.3"));
-        assertEquals(Denial.DENIED_HOST, denial(acl, "api.corp.example", "169.254.169.254"));
+        assertEquals(EgressAclDenial.DENIED_HOST, acl.checkWithoutDns("http", "secret.corp.example", 80).kind());
+        assertEquals(EgressAclDenial.DENIED_PORT, acl.checkWithoutDns("http", "api.corp.example", 22).kind());
+        assertNull(acl.checkWithoutDns("http", "api.corp.example", 80));
+        assertNull(ipDecision(acl, "api.corp.example", "10.1.2.3"));
+        assertEquals(EgressAclDenial.DENIED_HOST, denial(acl, "api.corp.example", "169.254.169.254"));
 
         HttpRequestAcl closed = policy("{\"acl_request_scope\":\"none\",\"acl_allow_hosts\":[\".corp.example\"],"
                 + "\"acl_deny_hosts\":[\"secret.corp.example\"]}");
-        assertNull(addressDecision(closed, "api.corp.example", "8.8.8.8"));
-        assertEquals(Denial.DENIED_HOST, closed.checkTarget("http", "secret.corp.example", 80));
+        assertNull(ipDecision(closed, "api.corp.example", "8.8.8.8"));
+        assertEquals(EgressAclDenial.DENIED_HOST, closed.checkWithoutDns("http", "secret.corp.example", 80).kind());
     }
 
     @Test
     void domainRulesMatchTheExactNameOrWholeSubdomains() throws UnknownHostException {
         HttpRequestAcl exact = policy("{\"acl_request_scope\":\"none\",\"acl_allow_hosts\":[\"api.example.com\"]}");
-        assertNull(addressDecision(exact, "api.example.com", "8.8.8.8"));
-        assertEquals(Denial.NOT_ALLOWED, denial(exact, "a.api.example.com", "8.8.8.8"));
-        assertEquals(Denial.NOT_ALLOWED, denial(exact, "notapi.example.com", "8.8.8.8"));
+        assertNull(ipDecision(exact, "api.example.com", "8.8.8.8"));
+        assertEquals(EgressAclDenial.NOT_ALLOWED, denial(exact, "a.api.example.com", "8.8.8.8"));
+        assertEquals(EgressAclDenial.NOT_ALLOWED, denial(exact, "notapi.example.com", "8.8.8.8"));
 
         HttpRequestAcl subdomains = policy("{\"acl_request_scope\":\"none\",\"acl_allow_hosts\":[\".example.com\"]}");
-        assertNull(addressDecision(subdomains, "example.com", "8.8.8.8"));
-        assertNull(addressDecision(subdomains, "a.b.example.com", "8.8.8.8"));
-        assertEquals(Denial.NOT_ALLOWED, denial(subdomains, "notexample.com", "8.8.8.8"));
-        assertEquals(Denial.NOT_ALLOWED, denial(subdomains, "a.example.com.evil.net", "8.8.8.8"));
+        assertNull(ipDecision(subdomains, "example.com", "8.8.8.8"));
+        assertNull(ipDecision(subdomains, "a.b.example.com", "8.8.8.8"));
+        assertEquals(EgressAclDenial.NOT_ALLOWED, denial(subdomains, "notexample.com", "8.8.8.8"));
+        assertEquals(EgressAclDenial.NOT_ALLOWED, denial(subdomains, "a.example.com.evil.net", "8.8.8.8"));
     }
 
     @Test
     void denialMessagesCarryTheirArguments() {
-        assertEquals("protocol ftp", Denial.PROTOCOL.message("ftp"));
-        assertEquals("port 9999", Denial.DENIED_PORT.message(9999));
-        assertEquals("host denied", Denial.DENIED_HOST.message());
-        assertEquals("not on the allow list", Denial.NOT_ALLOWED.message());
-        assertEquals("non-public 10.0.0.1", new AddressDenial(Denial.NON_PUBLIC_ADDRESS, "10.0.0.1").message());
-        assertEquals("public 8.8.8.8", new AddressDenial(Denial.PUBLIC_ADDRESS, "8.8.8.8").message());
+        assertEquals("protocol ftp", EgressAclDenial.PROTOCOL.message("ftp"));
+        assertEquals("port 9999", EgressAclDenial.DENIED_PORT.message(9999));
+        assertEquals("host denied", EgressAclDenial.DENIED_HOST.message());
+        assertEquals("not on the allow list", EgressAclDenial.NOT_ALLOWED.message());
+        assertEquals("non-public 10.0.0.1", new Denial(EgressAclDenial.NON_PUBLIC_IP, "10.0.0.1").message());
+        assertEquals("public 8.8.8.8", new Denial(EgressAclDenial.PUBLIC_IP, "8.8.8.8").message());
     }
 
     @Test
@@ -339,7 +339,7 @@ class HttpRequestAclTest {
         Properties chinese = bundle("i18n/messages_zh_CN.properties");
         List<String> keys = new ArrayList<>(List.of("A_WF_HTTP_TARGET_BLOCKED", "A_WF_COMPONENT_CONFIG_INVALID",
                 "B_WF_NODE_ERROR"));
-        for (Denial denial : Denial.values()) {
+        for (EgressAclDenial denial : EgressAclDenial.values()) {
             keys.add(denial.infoKey());
         }
 
@@ -354,17 +354,17 @@ class HttpRequestAclTest {
         return HttpRequestAcl.fromConfig(json(config));
     }
 
-    private static AddressDenial addressDecision(HttpRequestAcl acl, String host, String... literals)
+    private static Denial ipDecision(HttpRequestAcl acl, String host, String... literals)
             throws UnknownHostException {
-        return acl.checkAddress(host, addresses(literals), true);
+        return acl.checkResolved(host, ips(literals), true);
     }
 
-    private static Denial denial(HttpRequestAcl acl, String host, String... literals) throws UnknownHostException {
-        AddressDenial decision = addressDecision(acl, host, literals);
-        return null == decision ? null : decision.denial();
+    private static EgressAclDenial denial(HttpRequestAcl acl, String host, String... literals) throws UnknownHostException {
+        Denial decision = ipDecision(acl, host, literals);
+        return null == decision ? null : decision.kind();
     }
 
-    private static InetAddress[] addresses(String... literals) throws UnknownHostException {
+    private static InetAddress[] ips(String... literals) throws UnknownHostException {
         InetAddress[] result = new InetAddress[literals.length];
         for (int i = 0; i < literals.length; i++) {
             result[i] = InetAddress.getByName(literals[i]);

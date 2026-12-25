@@ -75,7 +75,7 @@ class WorkflowEngineErrorTest {
         StaticMessageSource messages = new StaticMessageSource();
         messages.setUseCodeAsDefaultMessage(true);
         define(messages, "A_WF_HTTP_TARGET_BLOCKED", "target {0} rejected: {1}");
-        define(messages, "A_WF_HTTP_DENIAL_NON_PUBLIC_ADDRESS", "non-public {0}");
+        define(messages, "A_WF_EGRESS_DENIAL_NON_PUBLIC_IP", "non-public {0}");
         define(messages, "B_WF_NODE_ERROR", "node [{0}]: {1}");
         define(messages, "B_WF_PARALLEL_CONDITIONAL_BRANCH", "parallel nodes cannot contain conditional branches");
         context = new GenericApplicationContext();

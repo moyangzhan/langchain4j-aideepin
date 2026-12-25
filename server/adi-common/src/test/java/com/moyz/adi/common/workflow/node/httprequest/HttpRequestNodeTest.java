@@ -71,12 +71,12 @@ class HttpRequestNodeTest {
         StaticMessageSource messages = new StaticMessageSource();
         messages.setUseCodeAsDefaultMessage(true);
         define(messages, "A_WF_HTTP_TARGET_BLOCKED", "target {0} rejected: {1}");
-        define(messages, "A_WF_HTTP_DENIAL_PROTOCOL", "protocol {0}");
-        define(messages, "A_WF_HTTP_DENIAL_PORT", "port {0}");
-        define(messages, "A_WF_HTTP_DENIAL_HOST", "host denied");
-        define(messages, "A_WF_HTTP_DENIAL_NOT_ALLOWED", "not on the allow list");
-        define(messages, "A_WF_HTTP_DENIAL_NON_PUBLIC_ADDRESS", "non-public {0}");
-        define(messages, "A_WF_HTTP_DENIAL_PUBLIC_ADDRESS", "public {0}");
+        define(messages, "A_WF_EGRESS_DENIAL_PROTOCOL", "protocol {0}");
+        define(messages, "A_WF_EGRESS_DENIAL_PORT", "port {0}");
+        define(messages, "A_WF_EGRESS_DENIAL_HOST", "host denied");
+        define(messages, "A_WF_EGRESS_DENIAL_NOT_ALLOWED", "not on the allow list");
+        define(messages, "A_WF_EGRESS_DENIAL_NON_PUBLIC_IP", "non-public {0}");
+        define(messages, "A_WF_EGRESS_DENIAL_PUBLIC_IP", "public {0}");
         context = new GenericApplicationContext();
         context.registerBean("messageSource", MessageSource.class, () -> messages);
         context.registerBean("beanValidator", LocalValidatorFactoryBean.class, LocalValidatorFactoryBean::new);

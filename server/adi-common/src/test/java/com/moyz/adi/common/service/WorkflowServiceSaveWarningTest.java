@@ -83,8 +83,8 @@ class WorkflowServiceSaveWarningTest {
         StaticMessageSource messages = new StaticMessageSource();
         messages.setUseCodeAsDefaultMessage(true);
         for (Locale locale : new Locale[]{Locale.ROOT, Locale.getDefault()}) {
-            messages.addMessage("A_WF_HTTP_DENIAL_HOST", locale, "host denied");
-            messages.addMessage("A_WF_HTTP_DENIAL_PORT", locale, "port {0}");
+            messages.addMessage("A_WF_EGRESS_DENIAL_HOST", locale, "host denied");
+            messages.addMessage("A_WF_EGRESS_DENIAL_PORT", locale, "port {0}");
         }
         context = new GenericApplicationContext();
         context.registerBean("messageSource", MessageSource.class, () -> messages);

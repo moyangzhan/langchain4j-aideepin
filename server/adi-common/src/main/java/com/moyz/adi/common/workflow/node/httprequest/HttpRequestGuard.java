@@ -2,6 +2,7 @@ package com.moyz.adi.common.workflow.node.httprequest;
 
 import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.exception.BaseException;
+import com.moyz.adi.common.security.acl.EgressAcl;
 import org.apache.http.HttpRequest;
 import org.apache.http.HttpResponse;
 import org.apache.http.ProtocolException;
@@ -18,13 +19,10 @@ import java.net.UnknownHostException;
 import java.util.Locale;
 
 /**
- * HTTP 请求节点的出站守卫：发请求前和每一跳重定向前做目标检查，在域名解析处按实际 IP 做地址检查。
- * 一个实例只服务一次请求执行。
- * <p>
- * Guards the outbound requests of the HTTP request node: every target is checked before the
- * request goes out and again before each redirect hop, and resolved IPs are checked inside DNS
- * resolution. One instance serves exactly one request execution.
- * </p>
+ * Guards the outbound requests of the HTTP request node.
+ * Every target is checked before the request goes out and again before each redirect hop;
+ * resolved IPs are checked inside DNS resolution.
+ * One instance serves exactly one request execution.
  */
 public final class HttpRequestGuard {
 
@@ -43,16 +41,14 @@ public final class HttpRequestGuard {
     }
 
     /**
-     * 保存工作流时的静态检查：按 URL 字面量判定协议、端口、拒绝主机，主机是 IP 字面量时还判定地址层面。
-     * 域名要到运行时解析后才判定。这里放行不代表运行时不会被拒绝；URL 无法解析时不做判定。
-     * <p>
-     * Static check run when a workflow is saved: judges the protocol, port and deny hosts from the
-     * URL literal, plus the address-level rules when the host is an IP literal. Host names are only
-     * judged at run time, after resolution. Passing here does not guarantee the run will be
-     * allowed, and a URL that cannot be parsed is not judged at all.
-     * </p>
+     * Static check run when a workflow is saved.
+     * Checks the URL against every rule decidable without a name-service lookup;
+     * when the host is itself an IP address, the decision is complete here.
+     * For host names, the IP rules are checked at run time, after resolution.
+     * Never blocks the save, and skips a URL that is empty or cannot be parsed.
+     * Passing here does not guarantee the run will be allowed.
      *
-     * @return 会被拒绝时返回目标和原因，否则 null / the target and its reason when it will be refused, otherwise null
+     * @return the target and its reason when it will be refused, otherwise null
      */
     public static RefusedTarget checkOnSave(HttpRequestAcl acl, String url) {
         if (null == url || url.isBlank()) {
@@ -67,61 +63,36 @@ public final class HttpRequestGuard {
         if (null == target) {
             return null;
         }
-        HttpRequestAcl.Denial denial = acl.checkTarget(target.protocol(), target.host(), target.port());
-        if (null != denial) {
-            return new RefusedTarget(target.text(), target.reason(denial));
-        }
-        HttpRequestAcl.AddressDenial addressDenial = acl.checkLiteralAddress(target.host(), target.port());
-        return null == addressDenial ? null : new RefusedTarget(target.text(), addressDenial.message());
+        EgressAcl.Denial denial = acl.checkWithoutDns(target.protocol(), target.host(), target.port());
+        return null == denial ? null : new RefusedTarget(target.text(), denial.message());
     }
 
     /**
-     * 发请求前检查目标，并记下允许列表规则是否覆盖其端口；没有协议的 URL 返回 null，
-     * HttpClient 对这类 URL 不会建立连接。
-     * <p>
-     * Checks the target before the request goes out and remembers whether the allow-list rule
-     * covers its port; a URL without a protocol returns null, since HttpClient opens no connection
-     * for such URLs.
-     * </p>
+     * Checks the target before the request goes out
+     * and records whether the allow-list rule covers its port.
+     * A URL without a protocol returns null, since HttpClient opens no connection for such URLs.
      */
-    HttpRequestAcl.Denial checkTarget(URI uri) {
+    EgressAcl.Denial checkTarget(URI uri) {
         Target target = toTarget(uri);
         if (null == target) {
             return null;
         }
         currentTarget = target;
         allowRuleCoversPort = acl.allowRuleCoversPort(target.port());
-        return acl.checkTarget(target.protocol(), target.host(), target.port());
+        return acl.checkWithoutDns(target.protocol(), target.host(), target.port());
     }
 
     /**
-     * 返回最近一次检查的目标，即当前这一跳。
-     * <p>
      * Returns the most recently checked target, i.e. the current hop.
-     * </p>
      */
     Target currentTarget() {
         return currentTarget;
     }
 
     /**
-     * 返回当前这一跳被目标层面规则拒绝时的异常，协议和端口拒绝的原因带上各自的值。
-     * <p>
-     * Returns the exception for the current hop when it is denied by a target-level rule; the
-     * reasons for protocol and port denials include the offending value.
-     * </p>
+     * Returns the exception for the current hop when the egress policy denies it.
      */
-    BaseException blocked(HttpRequestAcl.Denial denial) {
-        return blocked(currentTarget.reason(denial));
-    }
-
-    /**
-     * 返回当前这一跳按解析出的地址被拒绝时的异常。
-     * <p>
-     * Returns the exception for the current hop when it is denied on its resolved addresses.
-     * </p>
-     */
-    BaseException blocked(HttpRequestAcl.AddressDenial denial) {
+    BaseException blocked(EgressAcl.Denial denial) {
         return blocked(denial.message());
     }
 
@@ -138,11 +109,9 @@ public final class HttpRequestGuard {
     }
 
     /**
-     * 解析目标；带下划线的主机名等写法无法被 URI 解析出主机，与 HttpClient 一致地改从 authority 取。
-     * <p>
-     * Resolves the target. Some spellings, such as host names containing an underscore, cannot be
-     * parsed by URI, so the host is read from the authority the same way HttpClient does.
-     * </p>
+     * Resolves the target.
+     * Some spellings, such as host names containing an underscore, cannot be parsed by URI;
+     * the host is read from the authority the same way HttpClient does.
      */
     private static Target toTarget(URI uri) {
         String protocol = uri.getScheme();
@@ -182,28 +151,25 @@ public final class HttpRequestGuard {
 
         @Override
         public InetAddress[] resolve(String host) throws UnknownHostException {
-            InetAddress[] addresses = SystemDefaultDnsResolver.INSTANCE.resolve(host);
-            HttpRequestAcl.AddressDenial denial = acl.checkAddress(host, addresses, allowRuleCoversPort);
+            InetAddress[] ips = SystemDefaultDnsResolver.INSTANCE.resolve(host);
+            EgressAcl.Denial denial = acl.checkResolved(host, ips, allowRuleCoversPort);
             if (null != denial) {
-                throw new BlockedAddressException(host, denial);
+                throw new BlockedIpException(host, denial);
             }
-            return addresses;
+            return ips;
         }
     }
 
     /**
-     * 重定向策略：每一跳的目标都要重新检查，Location 的解析结果不能超出访问控制。
-     * <p>
-     * Redirect strategy: every hop's target is checked again, so a resolved Location never
-     * escapes the access control.
-     * </p>
+     * Redirect strategy: every hop's target is checked again,
+     * so a resolved Location never escapes the access control.
      */
     private final class GuardedRedirectStrategy extends DefaultRedirectStrategy {
 
         @Override
         public URI getLocationURI(HttpRequest request, HttpResponse response, HttpContext context) throws ProtocolException {
             URI location = super.getLocationURI(request, response, context);
-            HttpRequestAcl.Denial denial = checkTarget(location);
+            EgressAcl.Denial denial = checkTarget(location);
             if (null != denial) {
                 throw new BlockedRedirectException(denial);
             }
@@ -212,38 +178,27 @@ public final class HttpRequestGuard {
     }
 
     record Target(String protocol, String host, int port, String text) {
-
-        String reason(HttpRequestAcl.Denial denial) {
-            return switch (denial) {
-                case PROTOCOL -> denial.message(protocol);
-                case DENIED_PORT -> denial.message(port);
-                default -> denial.message();
-            };
-        }
     }
 
     /**
-     * 保存时检查的结论：会被拒绝的目标与原因。
-     * <p>
      * Verdict of the save-time check: the target that will be refused and the reason.
-     * </p>
      */
     public record RefusedTarget(String target, String reason) {
     }
 
-    static final class BlockedAddressException extends UnknownHostException {
+    static final class BlockedIpException extends UnknownHostException {
 
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private final transient HttpRequestAcl.AddressDenial denial;
+        private final transient EgressAcl.Denial denial;
 
-        BlockedAddressException(String host, HttpRequestAcl.AddressDenial denial) {
-            super("blocked " + host + ": " + denial.denial());
+        BlockedIpException(String host, EgressAcl.Denial denial) {
+            super("blocked " + host + ": " + denial.kind());
             this.denial = denial;
         }
 
-        HttpRequestAcl.AddressDenial denial() {
+        EgressAcl.Denial denial() {
             return denial;
         }
     }
@@ -253,14 +208,14 @@ public final class HttpRequestGuard {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private final transient HttpRequestAcl.Denial denial;
+        private final transient EgressAcl.Denial denial;
 
-        BlockedRedirectException(HttpRequestAcl.Denial denial) {
-            super("blocked redirect: " + denial);
+        BlockedRedirectException(EgressAcl.Denial denial) {
+            super("blocked redirect: " + denial.kind());
             this.denial = denial;
         }
 
-        HttpRequestAcl.Denial denial() {
+        EgressAcl.Denial denial() {
             return denial;
         }
     }
