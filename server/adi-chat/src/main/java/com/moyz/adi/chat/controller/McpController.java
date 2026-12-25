@@ -28,7 +28,7 @@ public class McpController {
     @Operation(summary = "搜索列表 | Search List")
     @GetMapping(value = "/public/search")
     public Page<Mcp> search(@RequestParam String keyword, @NotNull @Min(1) Integer currentPage, @NotNull @Min(10) Integer pageSize) {
-        return mcpService.search(McpSearchReq.builder().title(keyword).build(), currentPage, pageSize, false);
+        return mcpService.searchPublic(McpSearchReq.builder().title(keyword).build(), currentPage, pageSize, false);
     }
 
     @Operation(summary = "MCP列表 | MCP List")
@@ -40,7 +40,7 @@ public class McpController {
         if (mcpListReq.getIds().size() > 1000) {
             throw new BaseException(ErrorEnum.A_PARAMS_INVALID_BY_, "Maximum 1000 records allowed");
         }
-        return mcpService.listByIds(mcpListReq.getIds(), false);
+        return mcpService.listPublicByIds(mcpListReq.getIds(), false);
     }
 
 }

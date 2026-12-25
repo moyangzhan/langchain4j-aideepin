@@ -1,16 +1,16 @@
 package com.moyz.adi.common.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.moyz.adi.common.cosntant.AdiConstant;
-import com.moyz.adi.common.credential.CredentialChangeMonitor;
 import com.moyz.adi.common.dto.mcp.McpAddOrEditReq;
 import com.moyz.adi.common.dto.mcp.McpCommonParam;
 import com.moyz.adi.common.dto.mcp.McpSearchReq;
 import com.moyz.adi.common.entity.Mcp;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.McpMapper;
+import com.moyz.adi.common.credential.CredentialChangeMonitor;
 import com.moyz.adi.common.util.AesUtil;
 import com.moyz.adi.common.util.McpHttpParameters;
 import com.moyz.adi.common.util.PrivilegeUtil;
@@ -24,7 +24,7 @@ import java.util.List;
 import static com.moyz.adi.common.enums.ErrorEnum.A_MCP_SERVER_NOT_FOUND;
 
 /**
- * Mcp服务类，MCP信息只能由系统管理员进行维护
+ * MCP servers are maintained by system administrators only.
  */
 @Service
 public class McpService extends ServiceImpl<McpMapper, Mcp> {
@@ -73,6 +73,35 @@ public class McpService extends ServiceImpl<McpMapper, Mcp> {
     }
 
     /**
+     * Search for the public listing: returns enabled, non-deleted entries only,
+     * regardless of what the request carries.
+     */
+    public Page<Mcp> searchPublic(McpSearchReq req, Integer currentPage, Integer pageSize, boolean decryptEnv) {
+        Page<Mcp> page = this.lambdaQuery()
+                .like(StringUtils.isNotBlank(req.getTitle()), Mcp::getTitle, req.getTitle())
+                .eq(StringUtils.isNotBlank(req.getInstallType()), Mcp::getInstallType, req.getInstallType())
+                .eq(StringUtils.isNotBlank(req.getTransportType()), Mcp::getTransportType, req.getTransportType())
+                .eq(Mcp::getIsEnable, true)
+                .eq(Mcp::getIsDeleted, false)
+                .orderByDesc(Mcp::getUpdateTime)
+                .page(new Page<>(currentPage, pageSize));
+        page.setRecords(page.getRecords().stream().map(mcp -> decryptEnv(mcp, decryptEnv)).toList());
+        return page;
+    }
+
+    /**
+     * Lookup by ids for the public listing: returns enabled, non-deleted entries only.
+     */
+    public List<Mcp> listPublicByIds(List<Long> ids, boolean decryptEnv) {
+        List<Mcp> list = this.lambdaQuery()
+                .in(Mcp::getId, ids)
+                .eq(Mcp::getIsDeleted, false)
+                .eq(Mcp::getIsEnable, true)
+                .list();
+        return list.stream().map(mcp -> decryptEnv(mcp, decryptEnv)).toList();
+    }
+
+    /**
      * 获取系统中所有已启用的 MCP 服务列表
      */
     public List<Mcp> listAllEnabled() {
@@ -115,11 +144,11 @@ public class McpService extends ServiceImpl<McpMapper, Mcp> {
     }
 
     /**
-     * 解密环境变量，非管理员则将该变量替换为"***"。
+     * Returns a detached copy of the MCP entry with its presetParams values transformed.
      *
-     * @param mcp        mcp对象
-     * @param decryptEnv 是否需要解密环境变量
-     * @return 解密后的mcp对象
+     * @param stored     the stored MCP entry
+     * @param decryptEnv true decrypts encrypted values, false masks every value as ***
+     * @return the copy with the transformed values
      */
     private Mcp decryptEnv(Mcp stored, boolean decryptEnv) {
         Mcp mcp = new Mcp();
@@ -134,7 +163,6 @@ public class McpService extends ServiceImpl<McpMapper, Mcp> {
         if (mcp.getPresetParams() != null && !mcp.getPresetParams().isEmpty()) {
             for (McpCommonParam e : mcp.getPresetParams()) {
                 if (decryptEnv) {
-                    //已经加密的内容需要解密
                     if (Boolean.TRUE.equals(e.getEncrypted()) && e.getValue() != null) {
                         try {
                             e.setValue(AesUtil.decrypt(String.valueOf(e.getValue())));
