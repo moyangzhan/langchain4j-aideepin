@@ -13,13 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 公网地址判定的规则表：IPv4 与 IPv6 的非公网网段及其边界、IPv4 映射与 NAT64 内嵌地址、CIDR 的前缀边界；
- * 以及 host 解析器与 JDK 解析规则的对齐表。
- * <p>
  * Rule table of public address classification: the non-public blocks of IPv4 and IPv6 with their
  * boundaries, IPv4-mapped and NAT64-embedded addresses, and the prefix boundaries of CIDR ranges;
  * plus the table pinning the host parser to the JDK's parsing rules.
- * </p>
  */
 class IPAddressUtilTest {
 

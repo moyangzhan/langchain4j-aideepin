@@ -259,7 +259,8 @@ public class EgressAcl {
     }
 
     /**
-     * Completes the decision on the given IPs, whether they come from DNS or from parsing the host itself.
+     * Completes the decision on the given IPs.
+     * They may come from DNS or from parsing the host itself.
      * The same target must have passed {@link #checkWithoutDns} first.
      * Null means the target is allowed.
      */

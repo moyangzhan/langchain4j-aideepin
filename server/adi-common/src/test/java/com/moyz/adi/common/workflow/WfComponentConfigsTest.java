@@ -11,12 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
- * 组件配置的读写：带出站策略的组件（HTTP 请求、邮件发送）的 acl_ 键被校验与补齐，其他组件原样保留。
- * <p>
  * Reading and writing component configs: the acl_ keys of components with an egress policy (HTTP
  * request, mail send) are validated and completed, while any other component passes through
  * untouched.
- * </p>
  */
 class WfComponentConfigsTest {
 
