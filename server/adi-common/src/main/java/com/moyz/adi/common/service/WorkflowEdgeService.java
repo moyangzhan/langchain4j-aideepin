@@ -4,8 +4,6 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
 import com.moyz.adi.common.dto.workflow.WfEdgeReq;
 import com.moyz.adi.common.entity.WorkflowEdge;
-import com.moyz.adi.common.enums.ErrorEnum;
-import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.WorkflowEdgeMapper;
 import com.moyz.adi.common.util.MPPageUtil;
 import com.moyz.adi.common.util.UuidUtil;
@@ -36,23 +34,23 @@ public class WorkflowEdgeService extends ServiceImpl<WorkflowEdgeMapper, Workflo
         return MPPageUtil.convertToList(edges, WfEdgeReq.class);
     }
 
+    /**
+     * Saves a workflow's edges; the row to update is selected by workflow id and uuid,
+     * and a client-supplied id is ignored.
+     */
     @Transactional
     public void createOrUpdateEdges(Long workflowId, List<WfEdgeReq> edges) {
         for (WfEdgeReq edge : edges) {
             WorkflowEdge newOne = new WorkflowEdge();
-            BeanUtils.copyProperties(edge, newOne);
+            BeanUtils.copyProperties(edge, newOne, "id");
             newOne.setWorkflowId(workflowId);
 
-            WorkflowEdge old = self.getByUuid(edge.getUuid());
+            WorkflowEdge old = self.getByUuid(workflowId, edge.getUuid());
             if (null != old) {
-                if (!old.getWorkflowId().equals(edge.getWorkflowId())) {
-                    log.error("Edge does not belong to specified workflow, save failed, workflowId:{}, old workflowId:{}, new workflowId:{}", workflowId, old.getWorkflowId(), edge.getWorkflowId());
-                    throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
-                }
+                newOne.setId(old.getId());
                 log.info("Updating edge, id:{}, uuid:{}, source:{}, sourceHandle:{}, target:{}",
-                        edge.getId(), edge.getUuid(), edge.getSourceNodeUuid(), edge.getSourceHandle(), edge.getTargetNodeUuid());
+                        old.getId(), edge.getUuid(), edge.getSourceNodeUuid(), edge.getSourceHandle(), edge.getTargetNodeUuid());
             } else {
-                newOne.setId(null);
                 log.info("Adding edge, uuid:{}, source:{}, sourceHandle:{}, target:{}",
                         edge.getUuid(), edge.getSourceNodeUuid(), edge.getSourceHandle(), edge.getTargetNodeUuid());
             }
@@ -90,10 +88,9 @@ public class WorkflowEdgeService extends ServiceImpl<WorkflowEdgeMapper, Workflo
             return;
         }
         for (String uuid : uuids) {
-            WorkflowEdge old = self.getByUuid(uuid);
-            if (null != old && !old.getWorkflowId().equals(workflowId)) {
-                log.error("Edge does not belong to specified workflow, delete failed, workflowId:{}, node workflowId:{}", workflowId, workflowId);
-                throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
+            WorkflowEdge old = self.getByUuid(workflowId, uuid);
+            if (null == old) {
+                continue;
             }
             ChainWrappers.lambdaUpdateChain(baseMapper)
                     .eq(WorkflowEdge::getWorkflowId, workflowId)
@@ -103,8 +100,9 @@ public class WorkflowEdgeService extends ServiceImpl<WorkflowEdgeMapper, Workflo
         }
     }
 
-    public WorkflowEdge getByUuid(String uuid) {
+    public WorkflowEdge getByUuid(long workflowId, String uuid) {
         return ChainWrappers.lambdaQueryChain(baseMapper)
+                .eq(WorkflowEdge::getWorkflowId, workflowId)
                 .eq(WorkflowEdge::getUuid, uuid)
                 .eq(WorkflowEdge::getIsDeleted, false)
                 .last("limit 1")

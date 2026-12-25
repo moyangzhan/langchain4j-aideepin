@@ -1,12 +1,9 @@
 package com.moyz.adi.common.service;
 
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
-import tools.jackson.databind.node.ObjectNode;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.moyz.adi.common.base.NodeInputConfigTypeHandler;
 import com.moyz.adi.common.base.ThreadContext;
-import com.moyz.adi.common.credential.CredentialCipher;
-import com.moyz.adi.common.credential.CredentialChangeMonitor;
 import com.moyz.adi.common.dto.workflow.WfNodeDto;
 import com.moyz.adi.common.entity.User;
 import com.moyz.adi.common.entity.Workflow;
@@ -16,6 +13,8 @@ import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.enums.WfIODataTypeEnum;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.WorkflowNodeMapper;
+import com.moyz.adi.common.credential.CredentialChangeMonitor;
+import com.moyz.adi.common.credential.CredentialCipher;
 import com.moyz.adi.common.util.JsonUtil;
 import com.moyz.adi.common.util.MPPageUtil;
 import com.moyz.adi.common.util.UuidUtil;
@@ -34,6 +33,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -151,26 +151,25 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
                 .one();
     }
 
+    /**
+     * Saves a workflow's nodes; the row to update is selected by the workflow id and uuid,
+     * and a client-supplied id is ignored.
+     */
     @Transactional
     public void createOrUpdateNodes(Long workflowId, List<WfNodeDto> nodes) {
         for (WfNodeDto node : nodes) {
             WorkflowNode newOrUpdate = new WorkflowNode();
-            BeanUtils.copyProperties(node, newOrUpdate, "inputConfig");
+            BeanUtils.copyProperties(node, newOrUpdate, "id", "inputConfig");
             newOrUpdate.setInputConfig(NodeInputConfigTypeHandler.createNodeInputConfig(node.getInputConfig()));
             newOrUpdate.setWorkflowId(workflowId);
-            checkAndEncrypt(newOrUpdate);
             WorkflowNode old = self.getByUuid(workflowId, node.getUuid());
             if (null != old) {
-                if (!old.getWorkflowId().equals(node.getWorkflowId())) {
-                    log.error("Node does not belong to specified workflow, save failed, workflowId:{}, old workflowId:{}, new workflowId:{}, node uuid:{}, title:{}",
-                            workflowId, old.getWorkflowId(), node.getWorkflowId(), node.getUuid(), node.getTitle());
-                    throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
-                }
+                newOrUpdate.setId(old.getId());
                 log.info("Updating node, uuid:{}, title:{}", node.getUuid(), node.getTitle());
             } else {
                 log.info("Adding node, uuid:{}, title:{}", node.getUuid(), node.getTitle());
-                newOrUpdate.setId(null);
             }
+            checkAndEncrypt(newOrUpdate);
             self.saveOrUpdate(newOrUpdate);
         }
     }
@@ -187,9 +186,6 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
             return;
         }
         if (component.getName().equals(WfComponentNameEnum.MAIL_SEND.getName())) {
-
-//Encryption (currently only at database layer, frontend-backend encryption TBD)
-            //加密（目前暂时只在数据库层做加密，前后端交互时数据加解密待定）
             MailSendNodeConfig mailSendNodeConfig = JsonUtil.fromJson(workflowNode.getNodeConfig(), MailSendNodeConfig.class);
             if (null != mailSendNodeConfig && null != mailSendNodeConfig.getSender() && null != mailSendNodeConfig.getSender().getPassword()) {
                 String password = mailSendNodeConfig.getSender().getPassword();
@@ -353,10 +349,6 @@ public class WorkflowNodeService extends ServiceImpl<WorkflowNodeMapper, Workflo
             WorkflowNode old = self.getByUuid(workflowId, uuid);
             if (null == old) {
                 continue;
-            }
-            if (!old.getWorkflowId().equals(workflowId)) {
-                log.error("Node does not belong to specified workflow, delete failed, workflowId:{}, node workflowId:{}", workflowId, workflowId);
-                throw new BaseException(ErrorEnum.A_PARAMS_ERROR);
             }
             if (workflowComponentService.getStartComponent().getId().equals(old.getWorkflowComponentId())) {
                 log.warn("Start node cannot be deleted, uuid:{}", old.getUuid());
