@@ -1,4 +1,4 @@
-package com.moyz.adi.common.credential;
+package com.moyz.adi.common.security.credential;
 
 import lombok.Data;
 

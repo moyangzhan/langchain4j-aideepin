@@ -1,4 +1,4 @@
-package com.moyz.adi.common.credential;
+package com.moyz.adi.common.security.credential;
 
 import com.moyz.adi.common.cosntant.RedisKeyConstant;
 import com.moyz.adi.common.util.JsonUtil;

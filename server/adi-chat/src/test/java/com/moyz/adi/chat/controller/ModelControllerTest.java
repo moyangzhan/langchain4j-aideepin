@@ -1,7 +1,7 @@
 package com.moyz.adi.chat.controller;
 
-import com.moyz.adi.common.credential.CredentialCipher;
 import com.moyz.adi.common.entity.ModelPlatform;
+import com.moyz.adi.common.security.credential.CredentialCipher;
 import com.moyz.adi.common.service.ModelPlatformService;
 import com.moyz.adi.common.util.AesUtil;
 import org.junit.jupiter.api.AfterEach;

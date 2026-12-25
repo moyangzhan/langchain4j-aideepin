@@ -10,7 +10,7 @@ import com.moyz.adi.common.dto.mcp.McpSearchReq;
 import com.moyz.adi.common.entity.Mcp;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.mapper.McpMapper;
-import com.moyz.adi.common.credential.CredentialChangeMonitor;
+import com.moyz.adi.common.security.credential.CredentialChangeMonitor;
 import com.moyz.adi.common.util.AesUtil;
 import com.moyz.adi.common.util.McpHttpParameters;
 import com.moyz.adi.common.util.PrivilegeUtil;

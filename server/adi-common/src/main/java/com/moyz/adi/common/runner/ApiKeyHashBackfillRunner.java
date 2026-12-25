@@ -1,11 +1,11 @@
 package com.moyz.adi.common.runner;
 
 import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
-import com.moyz.adi.common.credential.CredentialCipher;
 import com.moyz.adi.common.entity.Character;
 import com.moyz.adi.common.entity.KnowledgeBase;
 import com.moyz.adi.common.entity.UserExtApiKey;
 import com.moyz.adi.common.entity.Workflow;
+import com.moyz.adi.common.security.credential.CredentialCipher;
 import com.moyz.adi.common.service.CharacterService;
 import com.moyz.adi.common.service.ExtApiService;
 import com.moyz.adi.common.service.KnowledgeBaseService;

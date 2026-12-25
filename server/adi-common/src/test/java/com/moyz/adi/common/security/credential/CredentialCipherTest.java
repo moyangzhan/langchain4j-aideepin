@@ -1,4 +1,4 @@
-package com.moyz.adi.common.credential;
+package com.moyz.adi.common.security.credential;
 
 import com.baomidou.mybatisplus.core.exceptions.MybatisPlusException;
 import com.moyz.adi.common.util.AesUtil;

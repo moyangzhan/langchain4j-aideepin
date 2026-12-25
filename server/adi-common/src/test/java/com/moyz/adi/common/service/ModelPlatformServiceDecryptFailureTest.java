@@ -2,9 +2,9 @@ package com.moyz.adi.common.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.moyz.adi.common.credential.CredentialCipher;
 import com.moyz.adi.common.entity.ModelPlatform;
 import com.moyz.adi.common.mapper.ModelPlatformMapper;
+import com.moyz.adi.common.security.credential.CredentialCipher;
 import com.moyz.adi.common.util.AesUtil;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;

@@ -5,7 +5,7 @@ import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.entity.WorkflowNode;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.helper.AdiMailSender;
-import com.moyz.adi.common.credential.CredentialCipher;
+import com.moyz.adi.common.security.credential.CredentialCipher;
 import com.moyz.adi.common.util.SpringUtil;
 import com.moyz.adi.common.vo.CustomMailInfo;
 import com.moyz.adi.common.workflow.NodeProcessResult;

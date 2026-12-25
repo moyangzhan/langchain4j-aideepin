@@ -1,4 +1,4 @@
-package com.moyz.adi.common.credential;
+package com.moyz.adi.common.security.credential;
 
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;

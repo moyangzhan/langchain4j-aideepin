@@ -1,10 +1,10 @@
 package com.moyz.adi.admin.controller;
 
-import com.moyz.adi.common.credential.CredentialInvalidItem;
-import com.moyz.adi.common.credential.CredentialReEncryptService;
-import com.moyz.adi.common.credential.CredentialReEncryptReq;
-import com.moyz.adi.common.credential.CredentialReEncryptResult;
-import com.moyz.adi.common.credential.CredentialChangeMonitor;
+import com.moyz.adi.common.security.credential.CredentialChangeMonitor;
+import com.moyz.adi.common.security.credential.CredentialInvalidItem;
+import com.moyz.adi.common.security.credential.CredentialReEncryptReq;
+import com.moyz.adi.common.security.credential.CredentialReEncryptResult;
+import com.moyz.adi.common.security.credential.CredentialReEncryptService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;

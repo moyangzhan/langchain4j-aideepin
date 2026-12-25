@@ -1,4 +1,4 @@
-package com.moyz.adi.common.credential;
+package com.moyz.adi.common.security.credential;
 
 import com.moyz.adi.common.dto.mcp.McpCommonParam;
 import com.moyz.adi.common.dto.mcp.UserMcpCustomizedParam;

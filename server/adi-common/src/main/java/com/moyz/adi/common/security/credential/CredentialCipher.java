@@ -1,4 +1,4 @@
-package com.moyz.adi.common.credential;
+package com.moyz.adi.common.security.credential;
 
 import com.moyz.adi.common.util.AesUtil;
 import lombok.extern.slf4j.Slf4j;
