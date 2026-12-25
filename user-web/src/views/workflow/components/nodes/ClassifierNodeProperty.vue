@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { v4 as uuidv4 } from 'uuid'
+import { v7 as uuidv7 } from 'uuid'
 import { generate } from 'random-words'
 import { NButton, NCollapse, NCollapseItem, NInput } from 'naive-ui'
 import NodeSelector from '../NodeSelector.vue'
@@ -33,7 +33,7 @@ function onCategoryTargetSelected(category: Workflow.NodeConfigClassifierCategor
 }
 
 function onAdd() {
-  const uuid = uuidv4().replace(/-/g, '')
+  const uuid = uuidv7().replace(/-/g, '')
   nodeConfig.categories.push({
     category_uuid: uuid,
     category_name: `category_${generate({ minLength: 5, maxLength: 30 })}` as string,

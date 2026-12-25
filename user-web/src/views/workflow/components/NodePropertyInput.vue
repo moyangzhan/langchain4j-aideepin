@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { generate } from 'random-words'
 import { NButton, NCollapse, NCollapseItem, NInput, NList, NListItem, useMessage } from 'naive-ui'
-import { v4 as uuidv4 } from 'uuid'
+import { v7 as uuidv7 } from 'uuid'
 import WfVariableSelector from './WfVariableSelector.vue'
 import { SvgIcon } from '@/components/common'
 import { useWfStore } from '@/store'
@@ -50,7 +50,7 @@ function onAdd() {
   }
 
   wfStore.addRefInputToNode(props.workflow.uuid, props.wfNode.uuid, {
-    uuid: uuidv4().replace(/-/g, ''),
+    uuid: uuidv7().replace(/-/g, ''),
     name: `var_${generate({ minLength: 1, maxLength: 20 })}` as string,
     node_param_name: nodeParamaName,
     node_uuid: oneNode.uuid,

@@ -1,5 +1,5 @@
 <script setup lang='ts'>
-import { v4 as uuidv4 } from 'uuid'
+import { v7 as uuidv7 } from 'uuid'
 import { computed, onMounted, ref } from 'vue'
 import { NAlert, NButton, NIcon, NImage, NInput, NModal, NSpace, NTabPane, NTabs, NTag, useMessage } from 'naive-ui'
 // import { useRouter } from 'vue-router'
@@ -34,7 +34,7 @@ const email = ref('')
 const password = ref('')
 const loginCaptchaId = ref('')
 const loginCaptchaCode = ref('')
-const registerCaptchaId = ref(uuidv4().replace(/-/g, ''))
+const registerCaptchaId = ref(uuidv7().replace(/-/g, ''))
 const registerCaptchaCode = ref('')
 const captchaTimestamp = ref(new Date().getTime())
 const activeTab = ref('login')
@@ -51,7 +51,7 @@ const resetPasswordReturnMsg = ref<string>('')
  * Refresh the login captcha: rotate the captchaId and clear the previously typed code
  */
 function refreshLoginCaptcha() {
-  loginCaptchaId.value = uuidv4().replace(/-/g, '')
+  loginCaptchaId.value = uuidv7().replace(/-/g, '')
   loginCaptchaCode.value = ''
   captchaTimestamp.value = new Date().getTime()
 }
@@ -64,7 +64,7 @@ function refreshLoginCaptcha() {
  * new image overwrites the same key while the stale input still looks valid.
  */
 function refreshRegisterCaptcha() {
-  registerCaptchaId.value = uuidv4().replace(/-/g, '')
+  registerCaptchaId.value = uuidv7().replace(/-/g, '')
   registerCaptchaCode.value = ''
   captchaTimestamp.value = new Date().getTime()
 }

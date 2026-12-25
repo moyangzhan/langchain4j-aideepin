@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { NAutoComplete, NButton, NCard, NInput, NModal, useMessage } from 'naive-ui'
 import { storeToRefs } from 'pinia'
-import { v4 as uuidv4 } from 'uuid'
+import { v7 as uuidv7 } from 'uuid'
 import { useChat } from './hooks/useChat'
 import { SvgIcon } from '@/components/common'
 import AudioRecorder from '@/components/AudioRecorder.vue'
@@ -269,8 +269,8 @@ async function createChatTask(userAudioUuid = '', userAudioUrl = '', audioDurati
   isChatting.value = true
   prompt.value = ''
   try {
-    const questionUuid = uuidv4().replace(/-/g, '')
-    const answerUuid = uuidv4().replace(/-/g, '')
+    const questionUuid = uuidv7().replace(/-/g, '')
+    const answerUuid = uuidv7().replace(/-/g, '')
     controller = new AbortController()
 
     const character = chatStore.getCharacterByUuid(props.characterUuid)

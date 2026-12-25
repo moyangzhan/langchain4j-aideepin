@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { v4 as uuidv4 } from 'uuid'
+import { v7 as uuidv7 } from 'uuid'
 import { NAvatar, NButton, NCollapse, NCollapseItem, NInput, NTag, useMessage } from 'naive-ui'
 import NodeSelector from '../NodeSelector.vue'
 import WfVariableSelector from '../WfVariableSelector.vue'
@@ -46,7 +46,7 @@ function onAddCondition(wfCase: Workflow.NodeConfigSwitcherCase) {
   const startNode = wfStore.getStartNode(props.workflow.uuid)
   const nodeParamaName = startNode?.inputConfig.user_inputs[0].name
   wfCase.conditions.push({
-    uuid: uuidv4().replace(/-/g, ''),
+    uuid: uuidv7().replace(/-/g, ''),
     node_uuid: startNode?.uuid,
     node_param_name: nodeParamaName,
     operator: '=',
@@ -65,7 +65,7 @@ function onDelCondition(wfCase: Workflow.NodeConfigSwitcherCase, wfCondition: Wo
 }
 
 function onAddCase() {
-  const uuid = uuidv4().replace(/-/g, '')
+  const uuid = uuidv7().replace(/-/g, '')
   const wfCase = {
     uuid,
     operator: 'and',

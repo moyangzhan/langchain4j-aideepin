@@ -12,7 +12,7 @@ import {
   NSelect,
   NSwitch,
 } from 'naive-ui'
-import { v4 as uuidv4 } from 'uuid'
+import { v7 as uuidv7 } from 'uuid'
 import { SvgIcon } from '@/components/common'
 import { getNameByInputType } from '@/utils/workflow-util'
 import { useWfStore } from '@/store'
@@ -127,7 +127,7 @@ function onDelete(row: Workflow.NodeIODefinition) {
 
 function onShowModal() {
   showModal.value = true
-  Object.assign(tmpItem, { uuid: uuidv4().replace(/-/g, ''), type: 1, name: '', title: '', required: false })
+  Object.assign(tmpItem, { uuid: uuidv7().replace(/-/g, ''), type: 1, name: '', title: '', required: false })
 }
 
 function submitForm() {

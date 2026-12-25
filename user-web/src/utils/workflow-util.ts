@@ -1,4 +1,4 @@
-import { v4 as uuidv4 } from 'uuid'
+import { v7 as uuidv7 } from 'uuid'
 import { emptyWorkflowNode } from './functions'
 import { useAppStore } from '@/store'
 import { t } from '@/locales'
@@ -10,7 +10,7 @@ export function createNewNode(
   position: { x: number; y: number },
 ) {
   const newWfNode = emptyWorkflowNode()
-  newWfNode.uuid = uuidv4().replace(/-/g, '')
+  newWfNode.uuid = uuidv7().replace(/-/g, '')
   newWfNode.title = t(`workflow.componentTitle.${component.name}`)
   newWfNode.workflowId = workflow.id
   newWfNode.workflowUuid = workflow.uuid
@@ -62,7 +62,7 @@ export function createNewEdge(params: {
 ) {
   const wfEdge = {
     id: '',
-    uuid: uuidv4().replace(/-/g, ''),
+    uuid: uuidv7().replace(/-/g, ''),
     workflowId: params.workflow.id,
     sourceNodeUuid: params.source,
     sourceHandle: params.sourceHandle,
@@ -200,7 +200,7 @@ function createSwitcherNode(workflow: Workflow.WorkflowInfo, node: Workflow.Work
     default_target_node_uuid: '',
     cases: [
       {
-        uuid: uuidv4().replace(/-/g, ''),
+        uuid: uuidv7().replace(/-/g, ''),
         operator: 'and',
         target_node_uuid: '',
         conditions:
@@ -209,7 +209,7 @@ function createSwitcherNode(workflow: Workflow.WorkflowInfo, node: Workflow.Work
           ],
       },
       {
-        uuid: uuidv4().replace(/-/g, ''),
+        uuid: uuidv7().replace(/-/g, ''),
         operator: 'and',
         target_node_uuid: '',
         conditions:
@@ -229,12 +229,12 @@ function createClassifierNode(node: Workflow.WorkflowNode) {
     model_name: first?.modelName || '',
     categories: [
       {
-        category_uuid: uuidv4().replace(/-/g, ''),
+        category_uuid: uuidv7().replace(/-/g, ''),
         category_name: '',
         target_node_uuid: '',
       },
       {
-        category_uuid: uuidv4().replace(/-/g, ''),
+        category_uuid: uuidv7().replace(/-/g, ''),
         category_name: '',
         target_node_uuid: '',
       },

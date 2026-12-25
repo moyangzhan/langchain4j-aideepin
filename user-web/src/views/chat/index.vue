@@ -5,7 +5,7 @@ import { useRoute } from 'vue-router'
 import { NButton, NCollapse, NCollapseItem, NIcon, NList, NListItem, NModal, NTabPane, NTabs, useDialog, useLoadingBar, useMessage } from 'naive-ui'
 import type { UploadFileInfo } from 'naive-ui'
 import { Cat } from '@vicons/fa'
-import { v4 as uuidv4 } from 'uuid'
+import { v7 as uuidv7 } from 'uuid'
 import { AudioMessage, Message } from './components'
 import { useScroll } from './hooks/useScroll'
 import { useChat } from './hooks/useChat'
@@ -277,7 +277,7 @@ async function onRegenerate(questionUuid: string) {
 
   try {
     const answerContentType = chatStore.answerContentType(currCharacter.value, message.audioUuid)
-    const answerUuid = uuidv4().replace(/-/g, '')
+    const answerUuid = uuidv7().replace(/-/g, '')
     const audioPlayState = emptyAudioPlayState()
     unshiftAnswer(
       curCharacterUuid,
