@@ -511,3 +511,33 @@ values (replace(gen_random_uuid()::text, '-', ''), 'Keenable Search', 'streamabl
 - **search_web_pages**：搜索网页上的最新内容，可按站点和发布日期筛选。
 - **fetch_page_content**：将指定网址读取为简洁的 Markdown 内容。',
         true);
+
+-- Magic Hour，远程 Streamable HTTP 服务，由用户各自填写 API 密钥
+insert into adi_mcp (uuid, title, transport_type, sse_url, sse_timeout, install_type, customized_param_definitions, website,
+                     remark, is_enable)
+values (replace(gen_random_uuid()::text, '-', ''), 'Magic Hour', 'streamable_http',
+        'https://mcp.magichour.ai/?profile=core', 60, 'remote',
+        '[
+          {
+            "name": "MAGIC_HOUR_API_KEY",
+            "title": "Magic Hour API 密钥",
+            "require_encrypt": true,
+            "bind_type": "header",
+            "bind_name": "Authorization",
+            "bind_value_template": "Bearer {value}"
+          }
+        ]', 'https://docs.magichour.ai/integration/model-context-protocol',
+        '# Magic Hour MCP
+
+生成和编辑图片、视频与音频。在 [magichour.ai/developer](https://magichour.ai/developer) 创建 API 密钥。生成会消耗你的 Magic Hour 账户积分。
+
+## 工具
+
+- **generate_image**、**edit_image**：生成或修改图片。
+- **create_video_from_text**、**create_video_from_image**：生成视频。
+- **create_lip_sync_video**、**swap_face_in_video**、**translate_video**：处理已有视频。
+- **ai_voice_generator_create_audio**：文字转语音。
+- **wait_for_image_project**、**wait_for_video_project**、**wait_for_audio_project**：用项目 ID 获取结果。这里的工具调用最长 60 秒，所以每次等待请设为 50 秒以内（`timeout_seconds`）。文件未完成时，用同一个 ID 继续等待，不要重新生成。
+
+密钥错误时仍会列出工具，但每次调用都会返回 "Authentication required"。',
+        true);
