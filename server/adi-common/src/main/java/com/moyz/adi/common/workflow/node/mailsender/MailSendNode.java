@@ -1,10 +1,11 @@
 package com.moyz.adi.common.workflow.node.mailsender;
 
-import com.moyz.adi.common.credential.CredentialCipher;
+import com.moyz.adi.common.dto.workflow.WfNodeWarning;
 import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.entity.WorkflowNode;
 import com.moyz.adi.common.exception.BaseException;
 import com.moyz.adi.common.helper.AdiMailSender;
+import com.moyz.adi.common.credential.CredentialCipher;
 import com.moyz.adi.common.util.SpringUtil;
 import com.moyz.adi.common.vo.CustomMailInfo;
 import com.moyz.adi.common.workflow.NodeProcessResult;
@@ -12,8 +13,8 @@ import com.moyz.adi.common.workflow.WfNodeState;
 import com.moyz.adi.common.workflow.WfState;
 import com.moyz.adi.common.workflow.WorkflowUtil;
 import com.moyz.adi.common.workflow.data.NodeIOData;
-import com.moyz.adi.common.workflow.node.AbstractWfNode;
 import com.moyz.adi.common.workflow.metrics.MailMetrics;
+import com.moyz.adi.common.workflow.node.AbstractWfNode;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import tools.jackson.databind.node.ObjectNode;
@@ -51,6 +52,10 @@ public class MailSendNode extends AbstractWfNode {
         return false;
     }
 
+    public static WfNodeWarning checkOnSave(ObjectNode nodeConfig, ObjectNode componentConfig) {
+        return MailSendGuard.checkOnSave(nodeConfig, componentConfig);
+    }
+
     @Override
     protected NodeProcessResult onProcess() {
         MailSendNodeConfig nodeConfig = checkAndGetConfig(MailSendNodeConfig.class);
@@ -82,6 +87,7 @@ public class MailSendNode extends AbstractWfNode {
                 log.warn("Mail send node configuration error 4, {}", state.getUuid());
                 throw new BaseException(A_MAIL_SENDER_CONFIG_ERROR);
             }
+            MailSendGuard.checkEgressTarget(wfComponent.getComponentConfig(), nodeConfig.getSmtp());
             AdiMailSender adiMailSender = SpringUtil.getBean(AdiMailSender.class);
             CustomMailInfo customMailInfo = new CustomMailInfo();
             setSmtpInfo(customMailInfo, nodeConfig.getSmtp());
@@ -92,7 +98,6 @@ public class MailSendNode extends AbstractWfNode {
             AdiMailSender adiMailSender = SpringUtil.getBean(AdiMailSender.class);
             adiMailSender.send(subject, content, toMails, ccMails);
         }
-        //记录邮件发送指标 | Record mail send metrics
         MailMetrics mailMetrics = (MailMetrics) state.getMetrics();
         mailMetrics.setRecipientCount(toMails.split(",").length);
         mailMetrics.setSendSuccess(true);

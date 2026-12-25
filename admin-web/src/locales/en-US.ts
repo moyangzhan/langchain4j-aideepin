@@ -262,6 +262,12 @@ export default {
       'a name-based entry does not catch a request that uses the IP address instead;',
       'for a block entry, every address the host name resolves to must fall inside it before the target is allowed, while the deny lists reject as soon as any single address matches.',
     ],
+    mailComponentConfigTip1:
+      'Keys starting with acl_ configure the SMTP targets the mail send node (custom sender) can access; other keys are stored as entered',
+    mailComponentConfigRuleLabel:
+      'The MailSend component checks each sending target in order and stops at the first match:',
+    mailComponentConfigHostMatch:
+      'The first two forms match the host name in the smtp config, the last two match the resolved addresses',
   },
   mcp: {
     title: 'MCP Management',

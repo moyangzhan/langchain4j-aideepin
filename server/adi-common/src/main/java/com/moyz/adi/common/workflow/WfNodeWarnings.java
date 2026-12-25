@@ -7,6 +7,7 @@ import com.moyz.adi.common.entity.WorkflowComponent;
 import com.moyz.adi.common.workflow.node.google.GoogleNode;
 import com.moyz.adi.common.workflow.node.httprequest.HttpRequestNode;
 import com.moyz.adi.common.workflow.node.knowledgeretrieval.KnowledgeRetrievalNode;
+import com.moyz.adi.common.workflow.node.mailsender.MailSendNode;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -68,6 +69,7 @@ public final class WfNodeWarnings {
             case HTTP_REQUEST -> HttpRequestNode.checkOnSave(node.getNodeConfig(), component.getComponentConfig());
             case KNOWLEDGE_RETRIEVER -> null == user ? null : KnowledgeRetrievalNode.checkOnSave(node.getNodeConfig(), user);
             case GOOGLE_SEARCH -> GoogleNode.checkOnSave();
+            case MAIL_SEND -> MailSendNode.checkOnSave(node.getNodeConfig(), component.getComponentConfig());
             // TODO: Add validation for remaining component types
             default -> null;
         };

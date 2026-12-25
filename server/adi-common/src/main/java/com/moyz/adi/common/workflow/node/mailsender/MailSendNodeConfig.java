@@ -5,37 +5,40 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
-import lombok.extern.slf4j.Slf4j;
 
 import static com.moyz.adi.common.cosntant.AdiConstant.WorkflowConstant.MAIL_SENDER_TYPE_CUSTOM;
 import static com.moyz.adi.common.cosntant.AdiConstant.WorkflowConstant.MAIL_SENDER_TYPE_SYS;
 
 @Data
-@Slf4j
 public class MailSendNodeConfig {
-    // 邮件发送人类型,1: 系统, 2: 自定义
+
+    // 1: system sender, 2: custom sender
     @Min(MAIL_SENDER_TYPE_SYS)
     @Max(MAIL_SENDER_TYPE_CUSTOM)
     @JsonProperty("sender_type")
     private int senderType;
-//Multiple emails separated by commas
-    //多邮箱则以逗号分隔
+
+    // multiple addresses, comma-separated
     @JsonProperty("cc_mails")
     private String ccMails;
-//Multiple emails separated by commas
-    //多邮箱则以逗号分隔
+
+    // multiple addresses, comma-separated
     @NotBlank
     @JsonProperty("to_mails")
     private String toMails;
+
     @NotBlank
     private String subject;
+
     @NotBlank
     private String content;
+
     private SenderInfo sender;
+
     private SmtpInfo smtp;
 
     /**
-     * 自定义发送人信息
+     * The custom sender account, used when sender_type is 2.
      */
     @Data
     public static class SenderInfo {
@@ -44,6 +47,9 @@ public class MailSendNodeConfig {
         private String mail;
     }
 
+    /**
+     * The SMTP server the custom sender connects to; judged by the egress policy.
+     */
     @Data
     public static class SmtpInfo {
         private String host;

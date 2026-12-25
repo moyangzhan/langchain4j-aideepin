@@ -112,6 +112,38 @@
                 </li>
               </ul>
             </template>
+            <template v-else-if="editFormParams.name === 'MailSend'">
+              <div class="text-sm italic text-gray-400">
+                {{ t('workflow.mailComponentConfigTip1') }}
+              </div>
+              <div class="mt-2 text-sm italic text-gray-400">
+                {{ t('workflow.mailComponentConfigRuleLabel') }}
+              </div>
+              <ol class="ml-5 list-decimal text-sm italic text-gray-400">
+                <li v-for="item in tList('workflow.componentConfigRuleItems')" :key="item">
+                  {{ item }}
+                </li>
+              </ol>
+              <div class="mt-2 text-sm italic text-gray-400">
+                {{ t('workflow.componentConfigHostLabel') }}
+              </div>
+              <ul class="ml-5 list-disc text-sm italic text-gray-400">
+                <li v-for="item in tList('workflow.componentConfigHostItems')" :key="item">
+                  {{ item }}
+                </li>
+              </ul>
+              <div class="text-sm italic text-gray-400">
+                {{ t('workflow.mailComponentConfigHostMatch') }}
+              </div>
+              <div class="mt-2 text-sm italic text-gray-400">
+                {{ t('workflow.componentConfigNoteLabel') }}
+              </div>
+              <ul class="ml-5 list-disc text-sm italic text-gray-400">
+                <li v-for="item in tList('workflow.componentConfigNoteItems')" :key="item">
+                  {{ item }}
+                </li>
+              </ul>
+            </template>
           </div>
         </n-form-item>
       </n-form>

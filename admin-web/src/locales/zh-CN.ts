@@ -253,6 +253,10 @@ export default {
       '按域名写的条目，请求里直接写 IP 匹配不到；',
       '按网段写的条目，主机名解析出的每个地址都要落在允许范围内才放行，拒绝列表则任一地址命中即拒绝。',
     ],
+    mailComponentConfigTip1:
+      '以 acl_ 开头的键配置邮件发送节点（自定义发件人）可访问的 SMTP 目标，其他键原样保存',
+    mailComponentConfigRuleLabel: 'MailSend 组件对每个发送目标按顺序判定，命中即停：',
+    mailComponentConfigHostMatch: '前两种按 smtp 配置里的主机名匹配，后两种按解析出的实际地址匹配',
   },
   mcp: {
     title: 'MCP管理',
