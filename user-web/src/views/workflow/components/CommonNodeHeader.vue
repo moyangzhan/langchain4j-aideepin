@@ -49,22 +49,24 @@ function handleSelect(key: string | number) {
 
 <template>
   <div
-    class="relative w-full flex border-b divide-gray-400 pb-3 mb-3 font-bold text-base text-center items-center justify-start"
+    class="relative w-full flex border-b divide-gray-400 py-3 mb-3 font-bold text-base text-center items-center justify-start"
     :class="headerClass"
   >
-    <div class="w-6 mr-2">
+    <div class="w-6 mr-2 flex items-center justify-center">
       <SvgIcon
-        class="text-xl" :class="getIconClassByComponentName(wfNode.wfComponent.name)"
+        class="block text-xl" :class="getIconClassByComponentName(wfNode.wfComponent.name)"
         :icon="getIconByComponentName(wfNode.wfComponent.name)"
       />
     </div>
-    <NTooltip v-if="nodeError" trigger="hover" placement="top" style="max-width: 360px">
-      <template #trigger>
-        <SvgIcon class="mr-1 cursor-pointer" :class="iconClass" icon="ri:error-warning-fill" />
-      </template>
-      {{ nodeError }}
-    </NTooltip>
-    <div class="absolute left-1/2 -translate-x-1/2 max-w-[60%] max-h-6 overflow-hidden text-nowrap">
+    <div v-if="nodeError" class="flex items-center">
+      <NTooltip trigger="hover" placement="top" style="max-width: 360px">
+        <template #trigger>
+          <SvgIcon class="mr-1 cursor-pointer" :class="iconClass" icon="ri:error-warning-fill" />
+        </template>
+        {{ nodeError }}
+      </NTooltip>
+    </div>
+    <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[60%] max-h-6 overflow-hidden text-nowrap">
       {{ wfNode.title }}
     </div>
     <div class="absolute right-0 top-1/2 -translate-y-1/2">
