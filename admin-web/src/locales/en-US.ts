@@ -245,7 +245,7 @@ export default {
     componentConfigRuleItems: [
       'protocol not in acl_allow_protocols: denied;',
       'port in acl_deny_ports, or host in acl_deny_hosts: denied;',
-      'host in acl_allow_hosts, and acl_allow_ports is empty or contains the port: allowed;',
+      'host in acl_allow_hosts, and acl_allow_ports is empty or contains the port: allowed; otherwise go on to step 4;',
       'acl_request_scope decides: public allows public addresses only, private allows non-public addresses only, all allows everything, none allows nothing',
     ],
     componentConfigHostLabel: 'acl_allow_hosts and acl_deny_hosts accept 4 forms:',
@@ -376,9 +376,9 @@ export default {
     // TTS
     ttsExplanation: 'Synthesizer Location: ',
     ttsExplanation1:
-      "1. Client: Uses the client's (e.g., browser) speech synthesis (TTS) function, ignoring Model, Platform, and other parameters. Free to use",
+      "Client: Uses the client's (e.g., browser) speech synthesis (TTS) function, ignoring Model, Platform, and other parameters. Free to use",
     ttsExplanation2:
-      "2. Server: Uses the server's speech synthesis function, which actually uses large language models like cosyvoice-v2, FunAudioLLM/CosyVoice2-0.5B, etc. Usually requires payment",
+      "Server: Uses the server's speech synthesis function, which actually uses large language models like cosyvoice-v2, FunAudioLLM/CosyVoice2-0.5B, etc. Usually requires payment",
     synthesizerSide: 'Synthesizer Location',
   },
   dashboard: {

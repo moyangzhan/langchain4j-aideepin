@@ -237,7 +237,7 @@ export default {
     componentConfigRuleItems: [
       '协议不在 acl_allow_protocols 内：拒绝；',
       '端口在 acl_deny_ports 内或主机在 acl_deny_hosts 内：拒绝；',
-      '主机在 acl_allow_hosts 内且 acl_allow_ports 为空或包含该端口：放行；',
+      '主机在 acl_allow_hosts 内且 acl_allow_ports 为空或包含该端口：放行；否则进入到第 4 步；',
       '由 acl_request_scope 决定：public 只放行公网地址，private 只放行非公网地址，all 全部放行，none 全部拒绝',
     ],
     componentConfigHostLabel: 'acl_allow_hosts、acl_deny_hosts 的条目支持 4 种写法：',
@@ -361,9 +361,9 @@ export default {
     // TTS
     ttsExplanation: '合成器位置：',
     ttsExplanation1:
-      '1. 客户端：表示使用客户端(如浏览器)的语音合成(TTS)功能，忽略【模型】、【平台】等参数，免费使用',
+      '客户端：表示使用客户端(如浏览器)的语音合成(TTS)功能，忽略【模型】、【平台】等参数，免费使用',
     ttsExplanation2:
-      '2. 服务端：表示使用服务端的语音合成功能，实际上就是使用大语言模型如cosyvoice-v2，FunAudioLLM/CosyVoice2-0.5B等进行合成，通常需付费使用',
+      '服务端：表示使用服务端的语音合成功能，实际上就是使用大语言模型如cosyvoice-v2，FunAudioLLM/CosyVoice2-0.5B等进行合成，通常需付费使用',
     synthesizerSide: '合成器位置',
   },
   dashboard: {
