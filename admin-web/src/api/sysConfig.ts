@@ -20,6 +20,14 @@ function edit(params) {
   })
 }
 
+function saveModelOutputUrlAcl(params) {
+  return http.request({
+    url: '/admin/sys-config/save-model-output-url-acl',
+    method: 'post',
+    params,
+  })
+}
+
 function deleteOne(id: string) {
   return http.request({
     url: `/admin/model/del/${id}`,
@@ -30,5 +38,6 @@ function deleteOne(id: string) {
 export default {
   search,
   edit,
+  saveModelOutputUrlAcl,
   deleteOne,
 }

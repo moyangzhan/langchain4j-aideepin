@@ -67,6 +67,14 @@ const routes: Array<RouteRecordRaw> = [
         component: () => import('@/views/system/ratelimit/index.vue'),
       },
       {
+        path: 'egress',
+        name: 'egressPolicy',
+        meta: {
+          title: 'route.egressPolicy',
+        },
+        component: () => import('@/views/system/egress/index.vue'),
+      },
+      {
         path: 'credential',
         name: 'credentialReencrypt',
         meta: {
