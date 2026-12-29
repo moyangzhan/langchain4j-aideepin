@@ -10,6 +10,7 @@ import com.moyz.adi.common.file.FileOperatorContext;
 import com.moyz.adi.common.file.LocalFileUtil;
 import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.mapper.FileMapper;
+import com.moyz.adi.common.security.acl.ModelOutputUrlAcl;
 import com.moyz.adi.common.util.HashUtil;
 import com.moyz.adi.common.util.UuidUtil;
 import com.moyz.adi.common.vo.SaveRemoteImageResult;
@@ -159,7 +160,8 @@ public class FileService extends ServiceImpl<FileMapper, AdiFile> {
     public AdiFile saveImageFromUrl(User user, String sourceImageUrl) {
         log.info("saveImageFromUrl,sourceImageUrl:{}", sourceImageUrl);
         String uuid = UuidUtil.createShort();
-        SaveRemoteImageResult saveResult = new FileOperatorContext().saveImageFromUrl(sourceImageUrl, uuid);
+        SaveRemoteImageResult saveResult =
+                new FileOperatorContext().saveImageFromUrl(sourceImageUrl, uuid, ModelOutputUrlAcl.fromCache());
         AdiFile adiFile = new AdiFile();
         adiFile.setName(saveResult.getOriginalName());
         adiFile.setUuid(uuid);

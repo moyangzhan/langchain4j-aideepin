@@ -1,7 +1,10 @@
 package com.moyz.adi.common.file;
 
 import com.moyz.adi.common.entity.AdiFile;
+import com.moyz.adi.common.enums.ContentTypePrefix;
 import com.moyz.adi.common.exception.BaseException;
+import com.moyz.adi.common.security.acl.EgressAcl;
+import com.moyz.adi.common.security.acl.EgressUrlFetcher;
 import com.moyz.adi.common.vo.SaveRemoteImageResult;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.loader.FileSystemDocumentLoader;
@@ -17,7 +20,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -51,7 +53,7 @@ public class LocalFileOperator implements IFileOperator {
     }
 
     @Override
-    public SaveRemoteImageResult saveImageFromUrl(String imageUrl, String uuid) {
+    public SaveRemoteImageResult saveImageFromUrl(String imageUrl, String uuid, EgressAcl acl) {
         String ext = LocalFileUtil.getFileExtension(imageUrl);
         if (StringUtils.isBlank(ext)) {
             ext = "png";
@@ -60,7 +62,7 @@ public class LocalFileOperator implements IFileOperator {
         File target = new File(filePath);
         try {
             FileUtils.createParentDirectories(target);
-            FileUtils.copyURLToFile(new URL(imageUrl), target);
+            EgressUrlFetcher.fetchTo(imageUrl, target, ContentTypePrefix.IMAGE, acl);
         } catch (IOException e) {
             log.error("saveToLocal", e);
             throw new BaseException(B_SAVE_IMAGE_ERROR);

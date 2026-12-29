@@ -1,6 +1,7 @@
 package com.moyz.adi.common.file;
 
 import com.moyz.adi.common.entity.AdiFile;
+import com.moyz.adi.common.security.acl.EgressAcl;
 import com.moyz.adi.common.vo.SaveRemoteImageResult;
 import dev.langchain4j.data.document.Document;
 import org.apache.commons.lang3.tuple.Pair;
@@ -25,7 +26,7 @@ public interface IFileOperator {
      */
     Pair<String, String> save(byte[] file, boolean image, String fileName);
 
-    SaveRemoteImageResult saveImageFromUrl(String imageUrl, String uuid);
+    SaveRemoteImageResult saveImageFromUrl(String imageUrl, String uuid, EgressAcl acl);
 
     void delete(AdiFile adiFile);
 

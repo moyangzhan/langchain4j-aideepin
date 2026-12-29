@@ -3,7 +3,9 @@ package com.moyz.adi.common.languagemodel;
 import tools.jackson.databind.JsonNode;
 import com.moyz.adi.common.entity.AiModel;
 import com.moyz.adi.common.entity.ModelPlatform;
+import com.moyz.adi.common.enums.ContentTypePrefix;
 import com.moyz.adi.common.file.LocalFileUtil;
+import com.moyz.adi.common.security.acl.ModelOutputUrlAcl;
 import com.moyz.adi.common.util.JsonUtil;
 import com.moyz.adi.common.util.UuidUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +39,8 @@ public class OpenAiAsrService extends AbstractAsrModelService {
     public String audioToText(String urlOrPath) {
         String audioPath = urlOrPath;
         if (audioPath.indexOf("http") == 0) {
-            audioPath = LocalFileUtil.saveFromUrl(audioPath, UuidUtil.createShort(), "wav");
+            audioPath = LocalFileUtil.saveFromUrl(audioPath, UuidUtil.createShort(), "wav",
+                    ContentTypePrefix.AUDIO, ModelOutputUrlAcl.fromCache());
         }
         log.info("audio to text,path:{}", audioPath);
         String baseUrl = platform.getBaseUrl();

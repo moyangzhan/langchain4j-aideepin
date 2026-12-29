@@ -1,8 +1,10 @@
 package com.moyz.adi.common.file;
 
 import com.moyz.adi.common.entity.AdiFile;
+import com.moyz.adi.common.enums.ContentTypePrefix;
 import com.moyz.adi.common.enums.ErrorEnum;
 import com.moyz.adi.common.exception.BaseException;
+import com.moyz.adi.common.security.acl.EgressAcl;
 import com.moyz.adi.common.vo.SaveRemoteImageResult;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.loader.UrlDocumentLoader;
@@ -72,9 +74,9 @@ public class AliyunOssFileOperator implements IFileOperator {
     }
 
     @Override
-    public SaveRemoteImageResult saveImageFromUrl(String imageUrl, String fileName) {
+    public SaveRemoteImageResult saveImageFromUrl(String imageUrl, String fileName, EgressAcl acl) {
         checkConfigured();
-        String filePath = LocalFileUtil.saveFromUrl(imageUrl, fileName, "png");
+        String filePath = LocalFileUtil.saveFromUrl(imageUrl, fileName, "png", ContentTypePrefix.IMAGE, acl);
         byte[] bytes = LocalFileUtil.readBytes(filePath);
         String ext = LocalFileUtil.getFileExtension(filePath);
         String objName = fileName + "." + ext;

@@ -2,6 +2,7 @@ package com.moyz.adi.common.file;
 
 import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.entity.AdiFile;
+import com.moyz.adi.common.security.acl.EgressAcl;
 import com.moyz.adi.common.service.SysConfigService;
 import com.moyz.adi.common.vo.SaveRemoteImageResult;
 import dev.langchain4j.data.document.Document;
@@ -46,8 +47,8 @@ public class FileOperatorContext {
         return currentOpt.save(file, image, fileName);
     }
 
-    public SaveRemoteImageResult saveImageFromUrl(String imageUrl, String uuid) {
-        return currentOpt.saveImageFromUrl(imageUrl, uuid);
+    public SaveRemoteImageResult saveImageFromUrl(String imageUrl, String uuid, EgressAcl acl) {
+        return currentOpt.saveImageFromUrl(imageUrl, uuid, acl);
     }
 
     public static void delete(AdiFile adiFile) {

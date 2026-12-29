@@ -2,7 +2,10 @@ package com.moyz.adi.common.file;
 
 import cn.hutool.core.img.ImgUtil;
 import com.moyz.adi.common.entity.AdiFile;
+import com.moyz.adi.common.enums.ContentTypePrefix;
 import com.moyz.adi.common.exception.BaseException;
+import com.moyz.adi.common.security.acl.EgressAcl;
+import com.moyz.adi.common.security.acl.EgressUrlFetcher;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -17,7 +20,6 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -163,12 +165,15 @@ public class LocalFileUtil {
     }
 
     /**
-     * @param fileUrl     文件url / File URL
-     * @param newFileName 文件名（不带后缀时解析 fileUrl 得出后缀） / File name (parse extension from fileUrl if not provided)
-     * @param defaultExt  默认后缀 / Default extension
-     * @return 文件路径 / File path
+     * @param fileUrl           file URL
+     * @param newFileName       file name; without an extension, the extension comes from fileUrl
+     * @param defaultExt        default extension
+     * @param contentTypePrefix expected response content-type prefix
+     * @param acl               egress policy applied to the fetch
+     * @return file path
      */
-    public static String saveFromUrl(String fileUrl, String newFileName, String defaultExt) {
+    public static String saveFromUrl(String fileUrl, String newFileName, String defaultExt,
+                                     ContentTypePrefix contentTypePrefix, EgressAcl acl) {
         String filePath;
         if (newFileName.contains(".")) {
             filePath = LocalFileOperator.imagePath + newFileName;
@@ -182,7 +187,7 @@ public class LocalFileUtil {
         File target = new File(filePath);
         try {
             FileUtils.createParentDirectories(target);
-            FileUtils.copyURLToFile(new URL(fileUrl), target);
+            EgressUrlFetcher.fetchTo(fileUrl, target, contentTypePrefix, acl);
         } catch (IOException e) {
             log.error("saveToLocal", e);
             throw new BaseException(B_SAVE_IMAGE_ERROR);

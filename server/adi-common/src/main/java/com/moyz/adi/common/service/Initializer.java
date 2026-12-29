@@ -6,6 +6,7 @@ import com.moyz.adi.common.file.AliyunOssFileHelper;
 import com.moyz.adi.common.file.AliyunOssFileOperator;
 import com.moyz.adi.common.file.LocalFileOperator;
 import com.moyz.adi.common.rag.*;
+import com.moyz.adi.common.security.acl.ModelOutputUrlAcl;
 import com.moyz.adi.common.util.AesUtil;
 import com.moyz.adi.common.entity.SysConfig;
 import dev.langchain4j.data.segment.TextSegment;
@@ -72,6 +73,7 @@ public class Initializer {
     public void init() {
         initAesKey();
         sysConfigService.loadAndCache();
+        initModelOutputUrlAcl();
         initDefaultLocale();
         aiModelService.init();
         checkAndInitFileOperator();
@@ -106,6 +108,23 @@ public class Initializer {
                     + key.getBytes(StandardCharsets.UTF_8).length + " bytes.");
         }
         AesUtil.AES_KEY = key;
+    }
+
+    /**
+     * Inserts the default policy row when the sys-config key is missing,
+     * covering an upgrade of an existing install and a row deleted by hand.
+     */
+    void initModelOutputUrlAcl() {
+        String key = AdiConstant.SysConfigKey.MODEL_OUTPUT_URL_ACL;
+        if (null != SysConfigService.getByKey(key)) {
+            return;
+        }
+        log.info("{} not found in sys config, initializing with the default policy", key);
+        SysConfig config = new SysConfig();
+        config.setName(key);
+        config.setValue(ModelOutputUrlAcl.defaultsJson());
+        sysConfigService.save(config);
+        sysConfigService.loadAndCache();
     }
 
     /**

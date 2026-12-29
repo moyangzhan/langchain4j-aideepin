@@ -49,6 +49,12 @@ VALUES ('storage_location_ali_oss', '{"access_key_id":"","access_key_secret":"",
 INSERT INTO adi_sys_config (name, value)
 VALUES ('file_gc_enabled', 'false');
 
+-- 出站策略：模型平台返回 URL 的拉取访问控制，默认仅允许公网地址
+-- Egress policy for fetching model-platform output URLs, public IPs only by default
+INSERT INTO adi_sys_config (name, value)
+VALUES ('model_output_url_acl',
+        '{"acl_request_scope":"public","acl_allow_protocols":["http","https"],"acl_allow_hosts":[],"acl_allow_ports":[],"acl_deny_hosts":[],"acl_deny_ports":[]}');
+
 -- ASR settings
 -- Supported platforms and models:
 --   siliconflow  -> FunAudioLLM/SenseVoiceSmall

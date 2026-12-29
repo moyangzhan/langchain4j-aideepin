@@ -210,6 +210,7 @@ public class AdiConstant {
         public static final String TTS_SETTING = "tts_setting";
         public static final String DEFAULT_LOCALE = "default_locale";
         public static final String FILE_GC_ENABLED = "file_gc_enabled";
+        public static final String MODEL_OUTPUT_URL_ACL = "model_output_url_acl";
     }
 
     public static final String[] POI_DOC_TYPES = {"doc", "docx", "ppt", "pptx", "xls", "xlsx"};

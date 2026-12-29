@@ -2,6 +2,7 @@ package com.moyz.adi.common.service;
 
 import com.moyz.adi.common.config.AdiProperties;
 import com.moyz.adi.common.cosntant.AdiConstant;
+import com.moyz.adi.common.entity.SysConfig;
 import com.moyz.adi.common.file.AliyunOssFileHelper;
 import com.moyz.adi.common.rag.GraphStore;
 import com.moyz.adi.common.util.AesUtil;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -22,9 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * The AES key is validated at startup (blank,
@@ -133,6 +138,31 @@ class InitializerTest {
         InOrder order = inOrder(sysConfigService, aiModelService);
         order.verify(sysConfigService).loadAndCache();
         order.verify(aiModelService).init();
+    }
+
+    @Test
+    void missingModelOutputUrlAclRowIsInsertedWithTheDefaultPolicy() {
+        LocalCache.CONFIGS.put(AdiConstant.SysConfigKey.DEFAULT_LOCALE, "zh-CN");
+
+        initializer.initModelOutputUrlAcl();
+
+        ArgumentCaptor<SysConfig> captor = ArgumentCaptor.forClass(SysConfig.class);
+        verify(sysConfigService).save(captor.capture());
+        assertEquals(AdiConstant.SysConfigKey.MODEL_OUTPUT_URL_ACL, captor.getValue().getName());
+        assertEquals("{\"acl_request_scope\":\"public\",\"acl_allow_protocols\":[\"http\",\"https\"],"
+                        + "\"acl_allow_hosts\":[],\"acl_allow_ports\":[],\"acl_deny_hosts\":[],"
+                        + "\"acl_deny_ports\":[]}",
+                captor.getValue().getValue());
+        verify(sysConfigService).loadAndCache();
+    }
+
+    @Test
+    void presentModelOutputUrlAclRowIsLeftUntouched() {
+        LocalCache.CONFIGS.put(AdiConstant.SysConfigKey.MODEL_OUTPUT_URL_ACL, "{}");
+
+        initializer.initModelOutputUrlAcl();
+
+        verify(sysConfigService, never()).save(any(SysConfig.class));
     }
 
     private void setFilePaths() {

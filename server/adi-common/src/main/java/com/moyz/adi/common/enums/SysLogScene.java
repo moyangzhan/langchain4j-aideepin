@@ -41,6 +41,7 @@ public enum SysLogScene {
     TTS_SETTING("sys_config:" + AdiConstant.SysConfigKey.TTS_SETTING),
     DEFAULT_LOCALE("sys_config:" + AdiConstant.SysConfigKey.DEFAULT_LOCALE),
     FILE_GC_ENABLED("sys_config:" + AdiConstant.SysConfigKey.FILE_GC_ENABLED),
+    MODEL_OUTPUT_URL_ACL("sys_config:" + AdiConstant.SysConfigKey.MODEL_OUTPUT_URL_ACL),
     DEFAULT_SCENE("sys_config");
 
     private static final String SYS_CONFIG_PREFIX = "sys_config:";

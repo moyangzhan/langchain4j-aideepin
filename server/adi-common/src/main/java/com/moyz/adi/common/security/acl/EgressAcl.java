@@ -13,9 +13,9 @@ import java.net.InetAddress;
 import java.util.*;
 
 /**
- * Egress policy for outbound connections whose host and port come from user configuration.
- * A consumer component binds its own protocol set and keeps the acl_ keys in its own
- * component config. A target (protocol, host, port) flows through the rules in order.
+ * Egress policy for outbound connections, whether the target comes from user configuration or from a model response.
+ * A consumer binds its own protocol set and keeps the acl_ keys in its own config.
+ * A target (protocol, host, port) flows through the rules in order.
  * The first hit ends the flow with a verdict; a miss passes the target on to the next rule:
  * 1. protocol: the protocol is outside the bound set. Hit: denied. Miss: go on to rule 2
  * 2. deny lists: the port is on acl_deny_ports or the host is on acl_deny_hosts.
