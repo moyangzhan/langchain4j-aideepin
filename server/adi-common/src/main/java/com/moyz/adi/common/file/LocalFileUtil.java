@@ -179,7 +179,7 @@ public class LocalFileUtil {
             filePath = LocalFileOperator.imagePath + newFileName;
         } else {
             String ext = LocalFileUtil.getFileExtension(fileUrl);
-            if (org.apache.commons.lang3.StringUtils.isBlank(ext) && !org.apache.commons.lang3.StringUtils.isNotBlank(defaultExt)) {
+            if (org.apache.commons.lang3.StringUtils.isBlank(ext) && org.apache.commons.lang3.StringUtils.isNotBlank(defaultExt)) {
                 ext = defaultExt;
             }
             filePath = LocalFileOperator.imagePath + newFileName + "." + ext;
