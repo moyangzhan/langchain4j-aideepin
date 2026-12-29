@@ -9,6 +9,7 @@
 5. [语音合成（TTS）能力接入](capability-tts.md)：TTS Service 开发与注册
 6. [语音识别（ASR）能力接入](capability-asr.md)：ASR Service 开发与注册
 7. [数据库设计规范](database.md)：基础字段、外键的形态约定
+8. [出站请求安全](security.md)：全部出站请求面、各自的防护与接受的剩余风险
 
 ---
 

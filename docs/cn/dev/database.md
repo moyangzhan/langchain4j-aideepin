@@ -38,4 +38,4 @@
 
 ---
 
-上一篇：[语音识别（ASR）能力接入](capability-asr.md) ｜ 下一篇：[返回总目录](../index.md)
+上一篇：[语音识别（ASR）能力接入](capability-asr.md) ｜ 下一篇：[出站请求安全](security.md)
