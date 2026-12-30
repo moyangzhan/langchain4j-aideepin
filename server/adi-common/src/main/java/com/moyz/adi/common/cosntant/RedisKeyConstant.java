@@ -233,4 +233,10 @@ public class RedisKeyConstant {
      * Value: JSON array of CredentialInvalidItem
      */
     public static final String CREDENTIAL_CHANGE_RESULT = "credential:change:result";
+
+    /**
+     * Pub/sub channel notifying other instances that a sys-config row changed.
+     * Message body: config:<key>|<instanceUuid>
+     */
+    public static final String SYS_CONFIG_CHANGED_CHANNEL = "config:changed";
 }

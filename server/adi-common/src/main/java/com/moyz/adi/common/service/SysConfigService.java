@@ -3,7 +3,9 @@ package com.moyz.adi.common.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.moyz.adi.common.config.SysConfigChangePubSubConfig;
 import com.moyz.adi.common.cosntant.AdiConstant;
+import com.moyz.adi.common.cosntant.RedisKeyConstant;
 import com.moyz.adi.common.dto.SysConfigDto;
 import com.moyz.adi.common.dto.SysConfigEditDto;
 import com.moyz.adi.common.dto.SysConfigSearchReq;
@@ -23,6 +25,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -44,6 +47,8 @@ public class SysConfigService extends ServiceImpl<SysConfigMapper, SysConfig> {
     private AliyunOssFileHelper aliyunOssFileHelper;
     @Resource
     private SysLogService sysLogService;
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
 
     public synchronized void loadAndCache() {
         List<SysConfig> configsFromDB = this.lambdaQuery().eq(SysConfig::getIsDeleted, false).list();
@@ -68,6 +73,37 @@ public class SysConfigService extends ServiceImpl<SysConfigMapper, SysConfig> {
                 LocalCache.CONFIGS.put(key, decryptValue(key, item.getValue()));
             }
         }
+        refreshDerivedCaches();
+    }
+
+    /**
+     * Refreshes the cached entry of one key from the database and re-derives the dependent caches.
+     * A key without a row in the database is removed from the cache.
+     */
+    public synchronized void refreshCachedKey(String key) {
+        SysConfig row = this.lambdaQuery()
+                .eq(SysConfig::getName, key)
+                .eq(SysConfig::getIsDeleted, false)
+                .last("limit 1")
+                .oneOpt()
+                .orElse(null);
+        if (null == row) {
+            LocalCache.CONFIGS.remove(key);
+        } else {
+            LocalCache.CONFIGS.put(key, decryptValue(key, row.getValue()));
+        }
+        refreshDerivedCaches();
+    }
+
+    /**
+     * Refreshes the local cache of one key, then notifies the other instances to refresh theirs.
+     */
+    public void refreshAndNotify(String key) {
+        refreshCachedKey(key);
+        publishConfigChanged(key);
+    }
+
+    private void refreshDerivedCaches() {
         LocalCache.TEXT_RATE_LIMIT_CONFIG = JsonUtil.fromJson(LocalCache.CONFIGS.get(AdiConstant.SysConfigKey.REQUEST_TEXT_RATE_LIMIT), RequestRateLimit.class);
         LocalCache.IMAGE_RATE_LIMIT_CONFIG = JsonUtil.fromJson(LocalCache.CONFIGS.get(AdiConstant.SysConfigKey.REQUEST_IMAGE_RATE_LIMIT), RequestRateLimit.class);
         LocalCache.TEXT_RATE_LIMIT_CONFIG.setType(RequestRateLimit.TYPE_TEXT);
@@ -99,20 +135,23 @@ public class SysConfigService extends ServiceImpl<SysConfigMapper, SysConfig> {
             SysLogScene scene = SysLogScene.getBySysConfigKey(sysConfigDto.getName());
             String remark = SysLogScene.DEFAULT_SCENE == scene ? "config: " + sysConfigDto.getName() : null;
             sysLogService.recordForCurrentUser(scene, existOne.getValue(), updateOne.getValue(), remark, (int) duration);
+            refreshAndNotify(sysConfigDto.getName());
         }
-
-        loadAndCache();
 
         return ret;
     }
 
     public boolean softDelete(Long id) {
+        SysConfig existOne = getById(id);
         SysConfig sysConfig = new SysConfig();
         sysConfig.setIsDeleted(true);
         sysConfig.setId(id);
         int ret = baseMapper.updateById(sysConfig);
 
-        loadAndCache();
+        if (ret > 0 && null != existOne) {
+            refreshAndNotify(existOne.getName());
+        }
+
         return ret > 0;
     }
 
@@ -225,6 +264,19 @@ public class SysConfigService extends ServiceImpl<SysConfigMapper, SysConfig> {
 
     private static String encryptValue(String name, String value) {
         return ENCRYPTED_CONFIG_KEYS.contains(name) ? CredentialCipher.encryptIfNeeded(value) : value;
+    }
+
+    /**
+     * Publishes the change message on the sys-config channel; failures are logged, not thrown.
+     */
+    private void publishConfigChanged(String key) {
+        try {
+            String message = SysConfigChangePubSubConfig.buildMessage(key, LocalCache.INSTANCE_UUID);
+            stringRedisTemplate.convertAndSend(RedisKeyConstant.SYS_CONFIG_CHANGED_CHANNEL, message);
+            log.info("Published the sys-config change of {}", key);
+        } catch (Exception e) {
+            log.warn("Failed to publish the sys-config change of {}", key, e);
+        }
     }
 
 }

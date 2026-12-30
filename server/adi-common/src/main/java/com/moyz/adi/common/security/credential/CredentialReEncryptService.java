@@ -84,6 +84,8 @@ public class CredentialReEncryptService {
     private SysLogService sysLogService;
     @Resource
     private CredentialChangeMonitor credentialChangeMonitor;
+    @Resource
+    private SysConfigService sysConfigService;
 
     /**
      * Counts what the sweep would rewrite, per surface, without touching any row.
@@ -119,6 +121,13 @@ public class CredentialReEncryptService {
                         + " skipped=" + result.getSkipped()
                         + " failed=" + result.getFailed(),
                 (int) (System.currentTimeMillis() - start));
+        try {
+            for (String key : SysConfigService.ENCRYPTED_CONFIG_KEYS) {
+                sysConfigService.refreshAndNotify(key);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to refresh the sys config caches after re-encryption", e);
+        }
         credentialChangeMonitor.refreshAfterReEncryption();
         return result;
     }

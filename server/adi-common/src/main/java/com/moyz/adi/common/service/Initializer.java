@@ -8,6 +8,8 @@ import com.moyz.adi.common.file.LocalFileOperator;
 import com.moyz.adi.common.rag.*;
 import com.moyz.adi.common.security.acl.ModelOutputUrlAcl;
 import com.moyz.adi.common.util.AesUtil;
+import com.moyz.adi.common.util.LocalCache;
+import com.moyz.adi.common.util.UuidUtil;
 import com.moyz.adi.common.entity.SysConfig;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
@@ -71,6 +73,7 @@ public class Initializer {
      */
     @PostConstruct
     public void init() {
+        LocalCache.INSTANCE_UUID = UuidUtil.createShort();
         initAesKey();
         sysConfigService.loadAndCache();
         initModelOutputUrlAcl();

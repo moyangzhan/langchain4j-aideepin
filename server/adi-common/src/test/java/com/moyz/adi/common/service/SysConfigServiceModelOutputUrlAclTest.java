@@ -13,13 +13,15 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -40,6 +42,8 @@ class SysConfigServiceModelOutputUrlAclTest {
 
     private static final String NEW_JSON = "{\"acl_request_scope\":\"all\"}";
 
+    private static final String RATE_LIMIT_JSON = "{\"times\":24,\"minutes\":3}";
+
     private SysConfigService service;
 
     private SysConfigMapper mapper;
@@ -51,6 +55,8 @@ class SysConfigServiceModelOutputUrlAclTest {
         TableInfoHelper.initTableInfo(
                 new MapperBuilderAssistant(new MybatisConfiguration(), "fixture"), SysConfig.class);
         LocalCache.CONFIGS.clear();
+        LocalCache.CONFIGS.put(AdiConstant.SysConfigKey.REQUEST_TEXT_RATE_LIMIT, RATE_LIMIT_JSON);
+        LocalCache.CONFIGS.put(AdiConstant.SysConfigKey.REQUEST_IMAGE_RATE_LIMIT, RATE_LIMIT_JSON);
         service = new SysConfigService();
         mapper = mock(SysConfigMapper.class);
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
@@ -59,6 +65,8 @@ class SysConfigServiceModelOutputUrlAclTest {
         ReflectionTestUtils.setField(service, "sysLogService", sysLogService);
         ReflectionTestUtils.setField(service, "aliyunOssFileHelper",
                 mock(AliyunOssFileHelper.class));
+        ReflectionTestUtils.setField(service, "stringRedisTemplate",
+                mock(StringRedisTemplate.class));
         when(mapper.updateById(any(SysConfig.class))).thenReturn(1);
     }
 
@@ -71,8 +79,12 @@ class SysConfigServiceModelOutputUrlAclTest {
 
     @Test
     void editRecordsTheDedicatedSceneWithStoredOldAndNewValues() {
-        when(mapper.selectOne(any())).thenReturn(row(ACL_KEY, OLD_JSON));
-        when(mapper.selectList(any())).thenReturn(rows(NEW_JSON));
+        AtomicInteger dbRead = new AtomicInteger();
+        Answer<SysConfig> readBack = inv -> dbRead.incrementAndGet() == 1
+                ? row(ACL_KEY, OLD_JSON)
+                : row(ACL_KEY, NEW_JSON);
+        when(mapper.selectOne(any())).thenAnswer(readBack);
+        when(mapper.selectOne(any(), anyBoolean())).thenAnswer(readBack);
 
         service.edit(editDto(NEW_JSON));
 
@@ -95,18 +107,5 @@ class SysConfigServiceModelOutputUrlAclTest {
         config.setValue(value);
         config.setIsDeleted(false);
         return config;
-    }
-
-    /**
-     * @param aclValue the row content read back after the update
-     */
-    private List<SysConfig> rows(String aclValue) {
-        List<SysConfig> rows = new ArrayList<>();
-        rows.add(row(ACL_KEY, aclValue));
-        rows.add(row(AdiConstant.SysConfigKey.REQUEST_TEXT_RATE_LIMIT,
-                "{\"times\":24,\"minutes\":3}"));
-        rows.add(row(AdiConstant.SysConfigKey.REQUEST_IMAGE_RATE_LIMIT,
-                "{\"times\":6,\"minutes\":3}"));
-        return rows;
     }
 }

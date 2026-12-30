@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.MessageSource;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
@@ -67,6 +68,8 @@ class SysConfigServiceCredentialTest {
         previousAesKey = AesUtil.AES_KEY;
         AesUtil.AES_KEY = AES_KEY;
         LocalCache.CONFIGS.clear();
+        LocalCache.CONFIGS.put(AdiConstant.SysConfigKey.REQUEST_TEXT_RATE_LIMIT, RATE_LIMIT_JSON);
+        LocalCache.CONFIGS.put(AdiConstant.SysConfigKey.REQUEST_IMAGE_RATE_LIMIT, RATE_LIMIT_JSON);
         service = new SysConfigService();
         mapper = mock(SysConfigMapper.class);
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
@@ -74,6 +77,7 @@ class SysConfigServiceCredentialTest {
         sysLogService = mock(SysLogService.class);
         ReflectionTestUtils.setField(service, "sysLogService", sysLogService);
         ReflectionTestUtils.setField(service, "aliyunOssFileHelper", mock(AliyunOssFileHelper.class));
+        ReflectionTestUtils.setField(service, "stringRedisTemplate", mock(StringRedisTemplate.class));
         when(mapper.updateById(any(SysConfig.class))).thenReturn(1);
         ApplicationContext applicationContext = mock(ApplicationContext.class);
         MessageSource messageSource = mock(MessageSource.class);
@@ -139,7 +143,6 @@ class SysConfigServiceCredentialTest {
     @Test
     void editEncryptsTheCredentialRowButLeavesOtherRowsRaw() {
         when(mapper.selectOne(any())).thenReturn(row(OSS_KEY, encrypted("old-oss-json")));
-        stubDb(rows(List.of(row(OSS_KEY, encrypted("old-oss-json"))), rateLimitRows()));
 
         service.edit(editDto(OSS_KEY, "new-oss-json"));
 
@@ -159,7 +162,6 @@ class SysConfigServiceCredentialTest {
     void editWritesASysLogRowWithStoredBeforeAndAfter() {
         String oldStored = encrypted("old-oss-json");
         when(mapper.selectOne(any())).thenReturn(row(OSS_KEY, oldStored));
-        stubDb(rows(List.of(row(OSS_KEY, oldStored)), rateLimitRows()));
 
         service.edit(editDto(OSS_KEY, "new-oss-json"));
 
@@ -170,7 +172,6 @@ class SysConfigServiceCredentialTest {
     @Test
     void editWritesASysLogRowForAPlainConfigToo() {
         when(mapper.selectOne(any())).thenReturn(row(DEFAULT_LOCALE, "zh-CN"));
-        stubDb(rows(List.of(row(DEFAULT_LOCALE, "en-US")), rateLimitRows()));
 
         service.edit(editDto(DEFAULT_LOCALE, "en-US"));
 
@@ -181,7 +182,6 @@ class SysConfigServiceCredentialTest {
     @Test
     void editFallsBackToTheDefaultSceneForAnUnknownConfig() {
         when(mapper.selectOne(any())).thenReturn(row("not_a_known_config", "old"));
-        stubDb(rows(List.of(row("not_a_known_config", "new")), rateLimitRows()));
 
         service.edit(editDto("not_a_known_config", "new"));
 
@@ -224,7 +224,6 @@ class SysConfigServiceCredentialTest {
     void reSavingAnAlreadyEncryptedValueDoesNotEncryptItTwice() {
         String alreadyEncrypted = encrypted("oss-json");
         when(mapper.selectOne(any())).thenReturn(row(OSS_KEY, alreadyEncrypted));
-        stubDb(rows(List.of(row(OSS_KEY, alreadyEncrypted)), rateLimitRows()));
 
         service.edit(editDto(OSS_KEY, alreadyEncrypted));
 

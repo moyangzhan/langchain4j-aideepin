@@ -2,6 +2,7 @@ package com.moyz.adi.common.security.credential;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.moyz.adi.common.cosntant.AdiConstant;
 import com.moyz.adi.common.dto.mcp.McpCommonParam;
 import com.moyz.adi.common.dto.mcp.UserMcpCustomizedParam;
 import com.moyz.adi.common.entity.Character;
@@ -83,6 +84,7 @@ class CredentialReEncryptServiceTest {
     private UserExtApiKeyMapper userExtApiKeyMapper;
     private SysLogService sysLogService;
     private CredentialChangeMonitor credentialChangeMonitor;
+    private SysConfigService sysConfigService;
     private String previousAesKey;
 
     @BeforeEach
@@ -130,6 +132,8 @@ class CredentialReEncryptServiceTest {
         ReflectionTestUtils.setField(service, "sysLogService", sysLogService);
         credentialChangeMonitor = mock(CredentialChangeMonitor.class);
         ReflectionTestUtils.setField(service, "credentialChangeMonitor", credentialChangeMonitor);
+        sysConfigService = mock(SysConfigService.class);
+        ReflectionTestUtils.setField(service, "sysConfigService", sysConfigService);
     }
 
     @AfterEach
@@ -156,6 +160,7 @@ class CredentialReEncryptServiceTest {
         assertEquals(1, preview.getModelPlatforms());
         verify(modelPlatformMapper, never()).updateById(any(ModelPlatform.class));
         verify(sysLogService, never()).recordForCurrentUser(any(), any(), any(), any(), anyInt());
+        verify(sysConfigService, never()).refreshAndNotify(anyString());
         assertEquals(oldPrefixed("sk-live-key"), platform.getApiKey());
 
         CredentialReEncryptResult result = service.reencrypt(OLD_AES_KEY);
@@ -181,6 +186,7 @@ class CredentialReEncryptServiceTest {
         verify(sysLogService).recordForCurrentUser(
                 eq(SysLogScene.CREDENTIAL_REENCRYPT), any(), any(),
                 contains("re-encryption failed before completion: RuntimeException: db down"), anyInt());
+        verify(sysConfigService, never()).refreshAndNotify(anyString());
     }
 
     @Test
@@ -234,6 +240,8 @@ class CredentialReEncryptServiceTest {
         String configValue = configCaptor.getValue().getValue();
         assertEquals(CredentialCipher.PREFIX, configValue.substring(0, CredentialCipher.PREFIX.length()));
         assertEquals("oss-json", AesUtil.decrypt(configValue.substring(CredentialCipher.PREFIX.length())));
+        verify(sysConfigService).refreshAndNotify(AdiConstant.SysConfigKey.STORAGE_LOCATION_ALI_OSS);
+        verify(sysConfigService).refreshAndNotify(AdiConstant.SysConfigKey.GOOGLE_SETTING);
     }
 
     @Test
