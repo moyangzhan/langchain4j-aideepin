@@ -719,6 +719,7 @@ export default {
     recordTime: 'Recorded at',
     scenePlaceholder: 'Select scene',
     sceneStartup: 'Service Startup',
+    sceneShutdown: 'Service Shutdown',
     sceneCredentialReencrypt: 'Credential Re-encryption',
     sceneSysConfig: 'System Config',
     sceneSysConfigAll: 'System Config: All',

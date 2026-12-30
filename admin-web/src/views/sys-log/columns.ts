@@ -21,8 +21,11 @@ export interface SystemLogData {
  * and unknown scenes are shown as-is
  */
 export function sceneLabel(scene: string): string {
-  if (scene === 'system_startup') {
+  if (scene === 'server_startup') {
     return t('sysLog.sceneStartup')
+  }
+  if (scene === 'server_shutdown') {
+    return t('sysLog.sceneShutdown')
   }
   if (scene === 'credential_reencrypt') {
     return t('sysLog.sceneCredentialReencrypt')
@@ -33,7 +36,7 @@ export function sceneLabel(scene: string): string {
   if (scene?.startsWith('sys_config:')) {
     return `${t('sysLog.sceneSysConfig')}: ${scene.substring('sys_config:'.length)}`
   }
-  return scene || '—'
+  return scene || '-'
 }
 
 export function getColumns(): BasicColumn<SystemLogData>[] {
@@ -99,7 +102,7 @@ export function getColumns(): BasicColumn<SystemLogData>[] {
       width: 360,
       render(row) {
         if (!row.remark) {
-          return '—'
+          return '-'
         }
         const id = String(row.id)
         const expanded = expandedRemarks.value.has(id)

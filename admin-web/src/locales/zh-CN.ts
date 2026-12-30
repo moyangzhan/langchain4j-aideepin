@@ -701,6 +701,7 @@ export default {
     recordTime: '记录时间',
     scenePlaceholder: '请选择场景',
     sceneStartup: '服务启动',
+    sceneShutdown: '服务关闭',
     sceneCredentialReencrypt: '凭据重加密',
     sceneSysConfig: '系统配置',
     sceneSysConfigAll: '系统配置: 所有',
