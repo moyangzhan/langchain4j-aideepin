@@ -254,7 +254,7 @@ MCP 是一种标准化的外部工具接入协议，允许 AI 在对话中调用
 | MCP 管理 | 配置 MCP 服务 |
 | 工作流管理 | 管理工作流组件 |
 | 系统设置 | 存储配置、TTS/ASR 配置、配额配置、速率限制 |
-| 系统日志 | 启动记录、凭据重加密与系统配置变更记录（`adi_system_log`） |
+| 系统日志 | 启动与关闭记录、凭据重加密与系统配置变更记录（`adi_sys_log`） |
 
 ## 6. 凭据加密
 
@@ -291,7 +291,7 @@ MCP 是一种标准化的外部工具接入协议，允许 AI 在对话中调用
 - **提示链路**：管理端内容区顶部展示解密失败清单（`GET /admin/credential/invalid`，读取 Redis 缓存的探测结果，覆盖六个存储位置：模型平台 Key、两行 sys_config、邮件节点密码、MCP 预设参数、用户 MCP 参数、四处外部 API Key），平台列表的 Key 列三态（已配置 / 未配置 / 解密失败），存储配置页的 OSS 配置区在解密失败时给出重填或重加密提示；用户端顶部提示「系统加密配置可能已变更，部分功能暂时无法使用。请联系管理员处理」，数据来自登录态接口 `GET /sys/config/credential-abnormal`（布尔，不含明细，同源缓存）；OSS 不可用（未配置、配置无效或调用失败）时抛 `C_OSS_UNAVAILABLE`，前端文案指向联系管理员。
 - **凭据变更检测的触发**：启动、日常读写和凭据保存都不探测；任一凭据解密失败时在 Redis 全局失败计数 `credential:decrypt:fail-count`（TTL 1 天）加 1，累计达到 3 次时清零计数并触发一次全量检测——`credential:change:checking` 互斥锁（5 分钟）保证多实例只有一个节点执行，结果写入 `credential:change:result`（TTL 1 天）。状态端点只读该缓存，缓存缺失时返回空清单；凭据重加密完成后清零计数并立即重探一次。
 
-**凭据重加密**：管理端「系统设置 → 凭据重加密」页把六个存储位置（平台 Key、两行 sys_config、邮件节点密码、MCP 预设参数与用户参数、四处外部 API Key）的存量密文按旧 Key 解密、按当前 Key 重写（`POST /admin/credential/reencrypt`）。规则是逐行「旧 Key 解密成功才重写、失败跳过」，因此幂等可重跑；重加密不保护重加密前的备份。推荐顺序：部署侧换 Key → 重启（启动必定成功，未重加密项降级）→ 管理端输入旧 Key 一键重加密 → 重启。重加密会把外部 API Key 重写为带前缀形态（存量裸密文一并转换）。每次重加密会写入系统日志表 `adi_system_log`（scene 为 `credential_reencrypt`，remark 记录各类计数）；sys_config 编辑等系统级操作也记录在该表，before/after 存数据库层的值（加密行即密文）。服务每次启动还会每个实例写入一行 `system_startup`（remark 记录实例 IP 与启动耗时），管理员可在管理端「系统日志」页查看。
+**凭据重加密**：管理端「系统设置 → 凭据重加密」页把六个存储位置（平台 Key、两行 sys_config、邮件节点密码、MCP 预设参数与用户参数、四处外部 API Key）的存量密文按旧 Key 解密、按当前 Key 重写（`POST /admin/credential/reencrypt`）。规则是逐行「旧 Key 解密成功才重写、失败跳过」，因此幂等可重跑；重加密不保护重加密前的备份。推荐顺序：部署侧换 Key → 重启（启动必定成功，未重加密项降级）→ 管理端输入旧 Key 一键重加密 → 重启。重加密会把外部 API Key 重写为带前缀形态（存量裸密文一并转换）。每次重加密会写入系统日志表 `adi_sys_log`（scene 为 `credential_reencrypt`，remark 记录各类计数）；sys_config 编辑等系统级操作也记录在该表，before/after 存数据库层的值（加密行即密文）。服务每次启动时每个实例写入一行 `server_startup`，优雅关闭时写入一行 `server_shutdown`（remark 记录实例 IP、端口与实例 uuid；启动行另记录启动耗时），管理员可在管理端「系统日志」页查看。
 
 ---
 
