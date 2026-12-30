@@ -16,11 +16,8 @@ public class UuidUtil {
     }
 
     /**
-     * 生成 UUID v7（RFC 9562），返回去掉横线的 32 位字符串；进程内严格单调，跨进程唯一。
-     * 凭证场景请用 {@link #createToken()}。
-     * <p>
-     * Generate a UUID v7 (RFC 9562) as a 32-character string without dashes;
-     * strictly monotonic within the process, unique across processes.
+     * Generate a UUID v7 (RFC 9562) as a 32-character string without dashes.
+     * The value is strictly monotonic within the process and unique across processes.
      * Use {@link #createToken()} for credentials.
      */
     public static synchronized String createShort() {
@@ -46,10 +43,9 @@ public class UuidUtil {
     }
 
     /**
-     * 生成 32 位十六进制随机令牌（128 位全随机熵、不含时间戳、无顺序性），供会话令牌、激活码、找回密码码等凭证场景使用。
-     * <p>
-     * Generate a 32-character hexadecimal random token (128 bits of full random entropy, no timestamp, no ordering)
-     * for credentials such as session tokens, activation codes and password-reset codes.
+     * Generate a 32-character hexadecimal random token with 128 bits of full random entropy.
+     * The token carries no timestamp and no ordering.
+     * Intended for credentials such as session tokens, activation codes and password-reset codes.
      */
     public static String createToken() {
         byte[] bytes = new byte[16];
@@ -58,11 +54,8 @@ public class UuidUtil {
     }
 
     /**
-     * 把 32 位无横线 uuid 转成 36 位带横线格式。
-     * 输入须为 32 位十六进制；传入 36 位原样返回。
-     * <p>
-     * Convert a 32-char dashed-less uuid into its 36-char dashed form.
-     * The input must be 32 hex chars; a 36-char input is returned as-is.
+     * Convert a 32-char uuid without dashes into its 36-char dashed form.
+     * The input must be 32 hex chars. A 36-char input is returned as-is.
      */
     public static String toCanonical(String shortUuid) {
         String s = shortUuid.replace("-", "");
@@ -74,9 +67,7 @@ public class UuidUtil {
     }
 
     /**
-     * 把 36 位 canonical uuid 转成 32 位无横线。
-     * <p>
-     * Convert a canonical 36-char uuid into its 32-char dashed-less form.
+     * Convert a canonical 36-char uuid into its 32-char form without dashes.
      */
     public static String toShort(String canonicalUuid) {
         return canonicalUuid.replace("-", "");

@@ -32,17 +32,14 @@ public class Jobs {
     private FileGcService fileGcService;
 
     /**
-     * WAITING_INPUT 回收阈值（分钟）：远大于人机交互的自然反馈间隔，且远大于实例重启窗口。
      * Expiry threshold for runtimes stuck waiting for user input, in minutes.
      */
     private static final int WAITING_INPUT_TIMEOUT_MINUTES = 30;
 
     /**
-     * 多实例下 @Scheduled 每实例各触发一次——分布式锁仅保证同一时刻互斥（错峰触发的各实例仍会各执行一次，任务需幂等）。
-     * <p>
-     * Under multi-instance deployment every instance fires @Scheduled; the lock guarantees mutual exclusion at any instant only —
-     * instances firing at staggered times still each run the job once per round, so tasks must be idempotent.
-     * </p>
+     * Every instance fires @Scheduled under multi-instance deployment.
+     * The lock only guarantees mutual exclusion at any instant.
+     * An instance firing at a staggered time still runs the job, so tasks must be idempotent.
      */
     @DistributeLock(redisKey = RedisKeyConstant.LOCK_JOBS_HEALTH_CHECK, expireInSeconds = 600, continueIfAcquireFail = false)
     @Scheduled(initialDelay = 180_000, fixedDelay = 10 * 60_000)
@@ -52,7 +49,6 @@ public class Jobs {
     }
 
     /**
-     * 定时刷新本实例的配置缓存。
      * Refresh this instance's LocalCache periodically.
      */
     @Scheduled(initialDelay = 10 * 60 * 1000, fixedDelay = 10 * 60_000)
@@ -67,8 +63,8 @@ public class Jobs {
     }
 
     /**
-     * 超时回收 WAITING_INPUT 的运行：置失败并清空中断快照。被回收的运行不可再续跑。
-     * Expire runtimes stuck in WAITING_INPUT past the threshold: fail them and clear the checkpoint blob; an expired run is not resumable.
+     * Expire runtimes stuck in WAITING_INPUT past the threshold:
+     * fail them and clear the checkpoint blob; an expired run is not resumable.
      */
     @DistributeLock(redisKey = RedisKeyConstant.LOCK_JOBS_WF_EXPIRE, expireInSeconds = 120, continueIfAcquireFail = false)
     @Scheduled(fixedDelay = 60_000)
@@ -80,7 +76,6 @@ public class Jobs {
     }
 
     /**
-     * 回收无引用文件，默认关闭，开关为 file_gc_enabled。
      * Reclaim unreferenced files; off by default, controlled by the file_gc_enabled switch.
      */
     @DistributeLock(redisKey = RedisKeyConstant.LOCK_JOBS_FILE_GC, expireInSeconds = 6 * 3600,
