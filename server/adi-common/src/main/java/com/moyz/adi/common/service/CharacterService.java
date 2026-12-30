@@ -226,6 +226,15 @@ public class CharacterService extends ServiceImpl<CharacterMapper, Character> {
             throw new BaseException(A_CHARACTER_TITLE_EXIST);
         }
 
+        Long convsCount = this.lambdaQuery()
+                .eq(Character::getUserId, ThreadContext.getCurrentUserId())
+                .eq(Character::getIsDeleted, false)
+                .count();
+        long convsMax = Integer.parseInt(LocalCache.CONFIGS.get(AdiConstant.SysConfigKey.CHARACTER_MAX_NUM));
+        if (convsCount >= convsMax) {
+            throw new BaseException(A_CHARACTER_MAX_LIMIT, String.valueOf(convsMax));
+        }
+
         List<Long> filteredMcpIds = filterEnableMcpIds(characterAddReq.getMcpIds());
         List<Long> filteredKbIds = filterEnableKbIds(ThreadContext.getCurrentUser(), characterAddReq.getKbIds());
 

@@ -199,18 +199,7 @@ public class CharacterChatService {
                 return false;
             }
 
-            //check 2: character quota
-            Long convsCount = characterService.lambdaQuery()
-                    .eq(Character::getUserId, user.getId())
-                    .eq(Character::getIsDeleted, false)
-                    .count();
-            long convsMax = Integer.parseInt(LocalCache.CONFIGS.get(AdiConstant.SysConfigKey.CHARACTER_MAX_NUM));
-            if (convsCount >= convsMax) {
-                sseManager.sendErrorAndComplete(user.getId(), sseUuid, SpringUtil.getMessage("A_CHARACTER_MAX_LIMIT", String.valueOf(convsMax)));
-                return false;
-            }
-
-            //check 3: current user's quota
+            //check 2: current user's quota
             AiModel aiModel = LLMContext.getAiModel(askReq.getModelPlatform(), askReq.getModelName());
             if (null != aiModel && !aiModel.getIsFree()) {
                 ErrorEnum errorMsg = quotaHelper.checkTextQuota(user);
