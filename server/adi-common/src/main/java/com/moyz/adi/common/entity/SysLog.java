@@ -16,7 +16,7 @@ public class SysLog extends BaseEntity {
     @TableField("user_id")
     private Long userId;
 
-    @Schema(title = "Scene key, e.g. credential_reencrypt, sys_config:storage_location_ali_oss or system_startup")
+    @Schema(title = "Scene key, e.g. credential_reencrypt, sys_config:storage_location_ali_oss or server_startup")
     @TableField("scene")
     private String scene;
 

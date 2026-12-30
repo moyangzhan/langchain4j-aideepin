@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 
 /**
  * Append-only log of system-level events: credential re-encryption, sys_config edits
- * and one startup row per instance (ip goes to remark, startup duration to duration).
+ * and one startup or shutdown row per instance (the instance ip, port and uuid go to remark).
  * before_value/after_value hold the values as they are stored in the database,
  * so encrypted rows are logged as ciphertext and plaintext rows stay readable;
  * rows without a single before/after (startup, bulk re-encryption) store empty strings.
@@ -78,11 +78,19 @@ public class SysLogService extends ServiceImpl<SysLogMapper, SysLog> {
     }
 
     /**
-     * Records one instance startup; the caller supplies the remark with the instance ip
+     * Records one instance startup; the caller supplies the remark identifying the instance
      * and the startup duration in milliseconds.
      */
     public void recordStartup(String remark, int duration) {
-        record(SysLogScene.SYSTEM_STARTUP, SYSTEM_USER_ID, null, null, remark, duration);
+        record(SysLogScene.SERVER_STARTUP, SYSTEM_USER_ID, null, null, remark, duration);
+    }
+
+    /**
+     * Records one instance shutdown; the caller supplies the remark identifying the instance.
+     * The duration column stays 0.
+     */
+    public void recordShutdown(String remark) {
+        record(SysLogScene.SERVER_SHUTDOWN, SYSTEM_USER_ID, null, null, remark, 0);
     }
 
     public List<String> sceneKeys() {

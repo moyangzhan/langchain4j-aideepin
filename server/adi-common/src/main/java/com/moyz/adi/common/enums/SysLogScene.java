@@ -10,7 +10,7 @@ import java.util.Arrays;
 /**
  * Scene vocabulary stored in adi_sys_log.scene.
  * Variants collect the currently known scenes; add a variant when a new scene is introduced.
- * SYSTEM_STARTUP marks one application startup row per instance.
+ * SERVER_STARTUP and SERVER_SHUTDOWN mark one startup or shutdown row per instance.
  */
 @Slf4j
 @Getter
@@ -18,7 +18,8 @@ import java.util.Arrays;
 public enum SysLogScene {
 
     CREDENTIAL_REENCRYPT("credential_reencrypt"),
-    SYSTEM_STARTUP("system_startup"),
+    SERVER_STARTUP("server_startup"),
+    SERVER_SHUTDOWN("server_shutdown"),
     DEEPSEEK_SETTING("sys_config:" + AdiConstant.SysConfigKey.DEEPSEEK_SETTING),
     OPENAI_SETTING("sys_config:" + AdiConstant.SysConfigKey.OPENAI_SETTING),
     DASHSCOPE_SETTING("sys_config:" + AdiConstant.SysConfigKey.DASHSCOPE_SETTING),

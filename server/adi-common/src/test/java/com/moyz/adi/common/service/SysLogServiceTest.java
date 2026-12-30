@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
  * Rows are appended with the operator resolved from the request context.
  * The column is not null: a real operator is a positive id, a system-initiated entry stores -1,
  * and an unspecified operator stores 0 (the column default per the schema-wide numeric convention).
- * Startup rows are recorded with the system operator, ip in remark and duration in the duration column.
+ * Startup and shutdown rows are recorded with the system operator and the instance identity in remark.
  */
 class SysLogServiceTest {
 
@@ -90,16 +90,30 @@ class SysLogServiceTest {
 
     @Test
     void recordStartupStoresTheInstanceRemarkUnderTheStartupScene() {
-        service.recordStartup("ip=10.0.0.1", 12000);
+        service.recordStartup("ip=10.0.0.1;port=9999;instance=uuid-1", 12000);
 
         ArgumentCaptor<SysLog> captor = ArgumentCaptor.forClass(SysLog.class);
         verify(mapper).insert(captor.capture());
         assertEquals(-1L, captor.getValue().getUserId());
-        assertEquals("system_startup", captor.getValue().getScene());
+        assertEquals("server_startup", captor.getValue().getScene());
         assertEquals("", captor.getValue().getBeforeValue());
         assertEquals("", captor.getValue().getAfterValue());
-        assertEquals("ip=10.0.0.1", captor.getValue().getRemark());
+        assertEquals("ip=10.0.0.1;port=9999;instance=uuid-1", captor.getValue().getRemark());
         assertEquals(12000, captor.getValue().getDuration());
+    }
+
+    @Test
+    void recordShutdownStoresTheInstanceRemarkUnderTheShutdownScene() {
+        service.recordShutdown("ip=10.0.0.1;port=9999;instance=uuid-1");
+
+        ArgumentCaptor<SysLog> captor = ArgumentCaptor.forClass(SysLog.class);
+        verify(mapper).insert(captor.capture());
+        assertEquals(-1L, captor.getValue().getUserId());
+        assertEquals("server_shutdown", captor.getValue().getScene());
+        assertEquals("", captor.getValue().getBeforeValue());
+        assertEquals("", captor.getValue().getAfterValue());
+        assertEquals("ip=10.0.0.1;port=9999;instance=uuid-1", captor.getValue().getRemark());
+        assertEquals(0, captor.getValue().getDuration());
     }
 
     @Test

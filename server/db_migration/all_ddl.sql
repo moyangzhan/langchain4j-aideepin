@@ -1517,12 +1517,12 @@ create table adi_sys_log
     update_time  timestamp     default CURRENT_TIMESTAMP not null,
     is_deleted   boolean       default false             not null
 );
-comment on table adi_sys_log is 'Append-only log of system-level events (system startup, credential re-encryption, sys_config edits)';
+comment on table adi_sys_log is 'Append-only log of system-level events (server startup and shutdown, credential re-encryption, sys_config edits)';
 comment on column adi_sys_log.user_id is 'Operator; -1 = system-initiated, 0 = unspecified (column default)';
-comment on column adi_sys_log.scene is 'Event scene key, e.g. system_startup, credential_reencrypt or sys_config:storage_location_ali_oss';
+comment on column adi_sys_log.scene is 'Event scene key, e.g. server_startup, credential_reencrypt or sys_config:storage_location_ali_oss';
 comment on column adi_sys_log.before_value is 'Stored value before the change (encrypted rows log ciphertext); empty string when not applicable, e.g. a bulk re-encryption logs counts in remark instead';
 comment on column adi_sys_log.after_value is 'Stored value after the change (encrypted rows log ciphertext); empty string when not applicable';
-comment on column adi_sys_log.remark is 'Free-text summary, e.g. the instance ip of a system_startup row or the per-surface counts of a credential re-encryption';
+comment on column adi_sys_log.remark is 'Free-text summary, e.g. the instance ip, port and uuid of a server_startup row or the per-surface counts of a credential re-encryption';
 comment on column adi_sys_log.duration is 'Operation duration in ms';
 
 create trigger trigger_sys_log_update_time
