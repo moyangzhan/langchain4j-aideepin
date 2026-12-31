@@ -511,3 +511,17 @@ values (replace(gen_random_uuid()::text, '-', ''), 'Keenable Search', 'streamabl
 - **search_web_pages**：搜索网页上的最新内容，可按站点和发布日期筛选。
 - **fetch_page_content**：将指定网址读取为简洁的 Markdown 内容。',
         true);
+
+-- Mint 免费 3D 模型库，远程 Streamable HTTP 只读服务，无需帐户或 API 密钥
+insert into adi_mcp (uuid, title, transport_type, sse_url, sse_timeout, install_type, website, remark, is_enable)
+values (replace(gen_random_uuid()::text, '-', ''), 'Mint Free 3D Models', 'streamable_http',
+        'https://mcp.mint.gg/mcp/library', 30, 'remote', 'https://mint.gg/free-3d-models',
+        '# Mint Free 3D Models MCP
+
+由 Mint（https://mint.gg）运营的只读远程 MCP 服务，用于检索 700 多个免费 CC0 3D 模型并获取 GLB 直链。无需帐户或 API 密钥。
+
+## 工具
+
+- **search_free_3d_models**：按关键词、风格和三角面数上限搜索免费 CC0 3D 模型。
+- **get_free_3d_model**：查看单个模型的许可、尺寸、三角面数、预览图和 GLB 直链。',
+        true);
